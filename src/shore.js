@@ -1,79 +1,15 @@
 import * as T from "three";
-import { anchors, closestFree, key, SKY } from "./slots.js";
-
-const windCode = `
-uniform float clockTime,wind;
-float gust(float x){return sin(clockTime*2.75-x*2.1)+.47*sin(clockTime*4.7+x*4.1);}
-`;
-
-const variant = (a) => Math.min(3, Math.floor(a.seed * 4));
-function flutter(material, u, cloth) {
-  material.customProgramCacheKey = () => (cloth ? "satin" : "reeds");
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, u);
-    shader.vertexShader =
-      windCode +
-      (cloth ? "varying vec2 weave;\n" : "attribute float _bend;\n") +
-      shader.vertexShader;
-    const offset = cloth
-      ? `
-      weave=uv;
-      float w=max(0.,-position.y-.026);
-      float phase=baseX-1.62*w;
-      transformed.x+=wind*w*(.34+.158*gust(phase));
-      transformed.z+=wind*w*(.19+.147*sin(3.4*clockTime-baseX*2.45-w*8.));
-      transformed.y+=w*w*wind*(.20+.098*gust(phase));`
-      : `
-      transformed.x+=wind*_bend*_bend*(.092+.05*gust(baseX));
-      transformed.z+=wind*.035*_bend*sin(2.3*clockTime+position.z*3.-baseX);`;
-    shader.vertexShader = shader.vertexShader.replace(
-      "#include <begin_vertex>",
-      `
-      #include <begin_vertex>
-      float baseX=modelMatrix[3].x;
-      #ifdef USE_INSTANCING
-        baseX+=instanceMatrix[3].x;
-      #endif
-      ` +
-        (cloth ? "" : "baseX+=position.x;") +
-        offset,
-    );
-    if (cloth) {
-      shader.fragmentShader = "varying vec2 weave;\n" + shader.fragmentShader;
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <opaque_fragment>",
-        `
-        float grazing=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.);
-        vec3 silkLight=normalize(mat3(viewMatrix)*vec3(.51,.32,-.8));
-        vec3 eye=normalize(vViewPosition);
-        float sheen=pow(abs(dot(normal,normalize(silkLight+eye))),22.);
-        float fringe=abs(dot(normal,eye));
-        sheen+=.21*pow(max(0.,sin(fringe*14.+weave.x*4.2)),6.);
-        float wrap=pow(max(0.,dot(normal,-silkLight)),3.);
-        float occlusion=weave.y>.085?smoothstep(.09,.23,weave.y):.38;
-        float thread=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-        outgoingLight*=vec3(.43,.60,.77)*(.55+.45*occlusion);
-        outgoingLight+=diffuseColor.rgb*(.52*wrap+.032);
-        outgoingLight+=vec3(.95,.95,1.)*(.35*sheen+.065*grazing)*(.78+.44*thread);
-        outgoingLight*=.95+.10*thread;
-        #include <opaque_fragment>
-      `,
-      );
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
-        #include <color_fragment>
-        float edge=min(weave.x,1.-weave.x);
-        float hem=1.-smoothstep(.01,.039,edge);
-        float grain=.009*sin(weave.x*540.)+.011*sin(weave.y*3750.);
-        diffuseColor.rgb*=.95+grain+.27*hem+.074*sin(weave.x*6.28);
-        if(weave.y>.09) diffuseColor.rgb*=.72+.28*smoothstep(.09,.22,weave.y);
-      `,
-      );
-    }
-  };
-  return material;
-}
+import { prepareMarsh } from "./marsh.js";
+import { CAPACITY, anchors, closestFree, key, SKY } from "./slots.js";
+import {
+  cutPattern,
+  makeTie,
+  bend,
+  loom,
+  folded,
+  styleOf,
+  ROWS,
+} from "./cloth.js";
 
 function inscription({ color, message }) {
   const canvas = document.createElement("canvas");
@@ -116,17 +52,76 @@ function inscription({ color, message }) {
   map.anisotropy = 4;
   return map;
 }
-function setPose(obj, a) {
-  obj.position.set(a.x, a.y, 0.009);
-  obj.rotation.set(-0.09 * a.seed, a.twist * 1.45, a.twist * 0.67);
-  obj.scale.set(0.93 + a.seed * 0.21, a.length, 0.94);
-  obj.updateMatrix();
+
+// Use the same base sky blue for every existing strip. A weathered edge and a
+// light-facing fold scatter more light than freshly exposed cloth.
+function tint(a, written) {
+  const age = 0.5 + 0.5 * Math.sin(a.twist * 36 + a.seed * 57);
+  const dye = new T.Color(written ? 0xffffff : SKY);
+  const fade = 0.045 + 0.28 * age * age;
+  if (written) dye.setRGB(1 + 2.7 * fade, 1 + 0.67 * fade, 1 + 0.14 * fade);
+  else dye.lerp(new T.Color(0.89, 0.95, 1), fade);
+  return dye.multiplyScalar(0.9 + 0.19 * Math.cos(13 * a.seed + a.y * 3.8));
+}
+
+function batch(pattern, mat, depth, count) {
+  const geo = new T.InstancedBufferGeometry();
+  geo.setIndex(pattern.geometry.index);
+  for (const [k, attr] of Object.entries(pattern.geometry.attributes))
+    geo.setAttribute(k, attr);
+  geo.setAttribute(
+    "peg",
+    new T.InstancedBufferAttribute(new Float32Array(4 * count), 4),
+  );
+  geo.setAttribute(
+    "color",
+    new T.InstancedBufferAttribute(new Float32Array(3 * count), 3),
+  );
+  geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0.8, 0.16), 4.15);
+  geo.instanceCount = 0;
+  const m = new T.Mesh(geo, mat);
+  m.castShadow = m.receiveShadow = true;
+  m.customDepthMaterial = depth;
+  return m;
+}
+
+function place(mesh, tie, color) {
+  const { peg, color: rgb } = mesh.geometry.attributes;
+  const i = mesh.geometry.instanceCount++;
+  peg.setXYZW(i, tie.root.x, tie.root.y, tie.root.z, tie.row);
+  rgb.setXYZ(i, color.r, color.g, color.b);
+  peg.needsUpdate = rgb.needsUpdate = true;
+}
+
+// Two low-resolution strands per knot in the haze. They keep the close mesh's
+// lengths, width and tilt, without allocating bones outside the three near bays.
+function farFabric(u) {
+  const mat = new T.MeshStandardMaterial({
+    roughness: 0.71,
+    side: T.DoubleSide,
+  });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader =
+      "uniform float clockTime,wind;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+      #include <begin_vertex>
+      float station=modelMatrix[3].x+instanceMatrix[3].x;
+      float h=1.-uv.y;
+      float pulse=sin(clockTime*2.75-station*2.1-h*1.3);
+      transformed.x+=h*wind*(.31+.18*pulse+.045*sin(h*8.+station*19.));
+      transformed.z+=wind*h*(.24+.07*sin(station+h*7.-clockTime*4.));
+      transformed.y+=h*h*wind*.125;
+    `,
+      );
+  };
+  return { mat, geo: new T.PlaneGeometry(1, 1, 1, 6).translate(0, -0.5, 0) };
 }
 
 export function makeShore(scene, coast, air, u, messages) {
-  // Models are centred at zero, so translating the parent cannot accumulate drift.
-  const tiles = new Map();
-  // Below the full-resolution strip, carry the sand and the fence to the haze.
+  const dressBank = prepareMarsh(coast, u);
   const base = new T.Mesh(
     new T.BoxGeometry(430, 0.2, 155),
     new T.MeshBasicMaterial({ color: 0xb69973 }),
@@ -138,105 +133,108 @@ export function makeShore(scene, coast, air, u, messages) {
   );
   const other = far.clone();
   scene.add(base, far, other);
-  // Use a folded strip for each far-away ribbon, keeping its anchor and motion.
-  const distant = new T.PlaneGeometry(0.064, 0.49, 1, 5);
-  distant.translate(0.03, -0.25, 0.04);
-  const shapes = ["Ribbon", "Ribbon1", "Ribbon2", "Ribbon3"].map(
-    (n) => air.getObjectByName(n).geometry,
-  );
-  const samples = shapes.map((g) => {
-    const verts = g.attributes.position,
-      uv = g.attributes.uv;
-    const list = [];
-    for (let i = 0; i < verts.count; i++) {
-      const point = new T.Vector3().fromBufferAttribute(verts, i);
-      if (point.y < -0.025 && Math.abs(uv.getX(i) - 0.5) < 0.025)
-        list.push(point);
-    }
-    return list;
-  });
-  const satin = new T.MeshStandardMaterial({
-    roughness: 0.39,
-    metalness: 0.03,
-    side: T.DoubleSide,
-  });
-  const skyCloth = flutter(satin.clone(), u, true);
 
-  const depth = flutter(
-    new T.MeshDepthMaterial({
-      depthPacking: T.RGBADepthPacking,
-      side: T.DoubleSide,
-    }),
-    u,
-    true,
+  const patterns = Array.from({ length: 16 }, (_, i) =>
+    cutPattern(air.getObjectByName("Ribbon" + (i || "")).geometry),
   );
-  const grassDepth = flutter(
-    new T.MeshDepthMaterial({
-      depthPacking: T.RGBADepthPacking,
-      side: T.DoubleSide,
-    }),
-    u,
-    false,
-  );
-  coast.children.forEach((m) => {
-    for (const map of [
-      m.material.map,
-      m.material.normalMap,
-      m.material.roughnessMap,
-    ])
-      if (map) map.anisotropy = 8;
-    if (m.name === "Reeds" || m.name === "Grass") flutter(m.material, u, false);
+  const { data, texture } = loom();
+  const satin = new T.MeshStandardMaterial({
+    roughness: 0.68,
+    metalness: 0,
+    side: T.DoubleSide,
+    vertexColors: true,
   });
+  const sky = folded(satin.clone(), texture, u);
+  const depth = folded(
+    new T.MeshDepthMaterial({
+      depthPacking: T.RGBADepthPacking,
+      side: T.DoubleSide,
+    }),
+    texture,
+    u,
+  );
+  const distant = farFabric(u);
   const dummy = new T.Object3D();
-  let list = [],
-    center;
-  const local = new T.Matrix4();
-  const writing = new Map();
+  const tiles = new Map(),
+    writing = new Map();
+  let center,
+    list = [],
+    active = [];
+
+  function animate() {
+    for (const tie of active) bend(tie, u.clockTime.value, u.wind.value, data);
+    texture.needsUpdate = true;
+  }
+
   function refresh() {
-    for (const [segment, group] of tiles) {
-      const batches = group.userData.batches;
-      for (const batch of batches) batch.count = 0;
-      for (const a of group.userData.anchors) {
-        const id = key(a),
-          entry = messages.get(id);
-        if (!entry && !a.tied) continue;
-        const batch = batches[variant(a)];
-        setPose(dummy, a);
-        if (entry && Math.abs(a.segment - center) <= 1) {
-          if (writing.has(id)) continue;
-          const mat = flutter(satin.clone(), u, true);
-          mat.map = inscription(entry);
-          const m = new T.Mesh(shapes[variant(a)], mat);
-          setPose(m, a);
-          m.castShadow = m.receiveShadow = true;
-          m.customDepthMaterial = depth;
-          scene.add(m);
-          writing.set(id, m);
-        } else {
-          local.copy(dummy.matrix);
-          local.elements[12] -= segment * 6;
-          batch.setMatrixAt(batch.count, local);
-          batch.setColorAt(
-            batch.count++,
-            new T.Color(entry ? entry.color : SKY),
-          );
-        }
-      }
-      for (const batch of batches) {
-        batch.visible = batch.count > 0;
-        if (!batch.visible) continue;
-        batch.instanceMatrix.needsUpdate =
-          batch.instanceColor.needsUpdate = true;
-        batch.computeBoundingSphere();
-        batch.boundingSphere.radius += 0.4;
-      }
-    }
+    active = [];
     for (const [id, m] of writing) {
       if (Math.abs(Number(id.split(":")[0]) - center) > 1) {
         m.material.map.dispose();
         m.material.dispose();
-        scene.remove(m);
+        m.geometry.dispose();
+        m.removeFromParent();
         writing.delete(id);
+      }
+    }
+    for (const [i, g] of tiles) {
+      const { bundles, light, ties } = g.userData;
+      const near = Math.abs(i - center) <= 1;
+      light.visible = !near;
+      light.count = 0;
+      if (near && !bundles.length)
+        for (const pattern of patterns) {
+          const m = batch(pattern, sky, depth, CAPACITY);
+          bundles.push(m);
+          g.add(m);
+        }
+      for (const m of bundles) m.geometry.instanceCount = 0;
+      for (const tie of ties) {
+        const a = tie.a,
+          id = key(a),
+          entry = messages.get(id);
+        if (!a.tied && !entry) continue;
+        if (!near) {
+          const col = entry ? new T.Color(entry.color) : tint(a, false);
+          for (let j = 0; j < 2; j++) {
+            dummy.position.copy(tie.root);
+            dummy.rotation.set(
+              -0.16,
+              tie.yaw + (j ? -0.58 : 0.33),
+              tie.tilt + (j ? -0.23 : 0.13),
+            );
+            const length = j
+              ? tie.short * tie.pattern.center[44].length()
+              : tie.long * tie.pattern.center[25].length();
+            dummy.scale.set(0.048 * tie.width, length, length);
+            dummy.updateMatrix();
+            light.setMatrixAt(light.count, dummy.matrix);
+            light.setColorAt(light.count++, col);
+          }
+          continue;
+        }
+        active.push(tie);
+        if (!entry) {
+          place(bundles[styleOf(a)], tie, tint(a, false));
+        } else if (!writing.has(id)) {
+          const mat = folded(satin.clone(), texture, u);
+          mat.map = inscription(entry);
+          const m = batch(tie.pattern, mat, depth, 1);
+          place(
+            m,
+            tie,
+            entry.color === SKY ? tint(a, true) : new T.Color(1, 1, 1),
+          );
+          writing.set(id, m);
+          g.add(m);
+        }
+      }
+      for (const m of bundles) m.visible = m.geometry.instanceCount > 0;
+      if (!near) {
+        light.instanceMatrix.needsUpdate =
+          light.instanceColor.needsUpdate = true;
+        light.computeBoundingSphere();
+        light.boundingSphere.radius += 1.1;
       }
     }
   }
@@ -249,110 +247,132 @@ export function makeShore(scene, coast, air, u, messages) {
     other.position.set(6 * center - 128, 0.72, -0.025);
     for (const [i, g] of tiles)
       if (Math.abs(i - center) > 8) {
-        g.userData.batches.forEach((b) => b.dispose());
-        scene.remove(g);
+        for (const b of g.userData.bundles) b.geometry.dispose();
+        g.userData.light.dispose();
+        g.removeFromParent();
         tiles.delete(i);
       }
+    list = [];
     for (let i = center - 8; i <= center + 8; i++) {
-      const near = Math.abs(i - center) <= 2;
+      const range = Math.abs(i - center);
       if (!tiles.has(i)) {
         const g = coast.clone();
-        g.userData.anchors = anchors(i);
         g.position.x = 6 * i;
-        g.userData.batches = shapes.map((geometry, index) => {
-          const batch = new T.InstancedMesh(geometry, skyCloth, 96);
-          batch.name = "Blank";
-          batch.userData.index = index;
-          batch.customDepthMaterial = depth;
-          g.add(batch);
-          return batch;
+        dressBank(g);
+        for (const m of g.children) m.userData.coastal = true;
+        const spots = anchors(i);
+        const light = new T.InstancedMesh(
+          distant.geo,
+          distant.mat,
+          2 * CAPACITY,
+        );
+        g.add(light);
+        Object.assign(g.userData, {
+          spots,
+          ties: spots.map((a) => makeTie(a, patterns)),
+          bundles: [],
+          light,
         });
-        for (const m of g.children) {
-          if (["Grass", "Reeds"].includes(m.name))
-            m.customDepthMaterial = grassDepth;
-        }
         scene.add(g);
         tiles.set(i, g);
       }
-      for (const m of tiles.get(i).children) {
-        if (m.name === "Blank")
-          m.geometry =
-            Math.abs(i - center) <= 1 ? shapes[m.userData.index] : distant;
-        m.castShadow = Math.abs(i - center) <= 1 && m.name !== "Ground";
-        m.receiveShadow = near;
-        if (m.name === "Wire" || m.name === "Grass")
-          m.visible = Math.abs(i - center) <= 4;
-      }
+      const g = tiles.get(i);
+      if (range < 3) list.push(...g.userData.spots);
+      for (const m of g.children)
+        if (m.userData.coastal) {
+          m.castShadow = range <= 1 && m.name !== "Ground";
+          m.receiveShadow = range <= 2;
+          if (m.name === "Wire" || m.name === "Grass") m.visible = range <= 4;
+        }
     }
-    list = Array.from(tiles.values())
-      .flatMap((g) => g.userData.anchors)
-      .filter((a) => Math.abs(a.segment - center) < 3);
     refresh();
     return true;
   }
 
-  // Sample both fluttering tails, matching the surface deformation on the GPU.
-  const v = new T.Vector3(),
-    w = new T.Vector3(),
-    target = new T.Vector3();
+  // Reject distant knots, then narrow to moving cross-sections. Test triangles
+  // in the exact pose sent to the depth pass so the front fold wins in a pile.
   const plane = new T.Plane(new T.Vector3(0, 0, 1), 0);
+  const hit = new T.Vector3(),
+    origin = new T.Vector3(),
+    v = new T.Vector3(),
+    pivot = new T.Vector3();
+  const q = new T.Quaternion(),
+    verts = [];
   function pick(ray, onlyNew = false) {
     let best,
-      dist = Infinity;
-    const { sin, cos } = Math;
-    const time = u.clockTime.value,
-      wind = u.wind.value;
-    for (const a of list) {
-      if (
-        onlyNew ||
-        (!a.tied && !messages.has(key(a))) ||
-        Math.abs(a.x - ray.origin.x) > 7 ||
-        ray.distanceToPoint(v.set(a.x, a.y, 0.02)) > 0.94
-      )
-        continue;
-      setPose(dummy, a);
-      // The loop lies above the first sample on either moving tail.
-      v.set(0, -0.01, 0.024).applyMatrix4(dummy.matrix);
-      ray.closestPointToPoint(v, w);
-      const along = ray.origin.distanceTo(w);
-      const away = v.distanceTo(w);
-      if (
-        along > 0 &&
-        away < 0.025 + along * 0.006 &&
-        along + away * 2 < dist
-      ) {
-        best = a;
-        dist = along + away * 2;
-      }
-      for (const point of samples[variant(a)]) {
-        v.copy(point);
-        const y = Math.max(0, -v.y - 0.026);
-        const phase = a.x - 1.62 * y;
-        const gust =
-          sin(time * 2.75 - phase * 2.1) + 0.47 * sin(time * 4.7 + phase * 4.1);
-        v.x += wind * y * (0.34 + 0.158 * gust);
-        v.z += wind * y * (0.19 + 0.147 * sin(3.4 * time - a.x * 2.45 - y * 8));
-        v.y += wind * y * y * (0.2 + 0.098 * gust);
-        v.applyMatrix4(dummy.matrix);
-        ray.closestPointToPoint(v, w);
-        const d = ray.origin.distanceTo(w);
-        const delta = v.distanceTo(w);
-        if (delta < 0.024 + d * 0.005 && d > 0 && d + delta * 2 < dist) {
-          best = a;
-          dist = d + delta * 2;
+      dist = Infinity,
+      nearest,
+      padding = Infinity;
+    if (!onlyNew)
+      for (const tie of active) {
+        const {
+          a,
+          pattern: { geometry },
+          row,
+          root,
+        } = tie;
+        origin.copy(root);
+        origin.x += 6 * a.segment;
+        if (
+          ray.distanceToPoint(origin) > 1.04 ||
+          origin.distanceTo(ray.origin) > 8
+        )
+          continue;
+        const start = row * ROWS * 8;
+        let test = false;
+        for (let j = 0; j < ROWS; j++) {
+          v.fromArray(data, start + j * 8).add(origin);
+          const delta = ray.distanceToPoint(v);
+          if (delta > 0.065) continue;
+          test = true;
+          const d = v.distanceTo(ray.origin);
+          if (delta < 0.011 + 0.005 * d && d + 7 * delta < padding) {
+            padding = d + 7 * delta;
+            nearest = a;
+          }
+        }
+        if (!test) continue;
+        const { position, seam } = geometry.attributes;
+        for (let j = 0; j < position.count; j++) {
+          const idx = start + seam.getX(j) * 8;
+          q.fromArray(data, idx + 4);
+          pivot.fromArray(data, idx);
+          (verts[j] ??= new T.Vector3())
+            .fromBufferAttribute(position, j)
+            .multiplyScalar(data[idx + 3])
+            .applyQuaternion(q)
+            .add(pivot)
+            .add(origin);
+        }
+        const ids = geometry.index.array;
+        for (let j = 0; j < ids.length; j += 3) {
+          if (
+            !ray.intersectTriangle(
+              verts[ids[j]],
+              verts[ids[j + 1]],
+              verts[ids[j + 2]],
+              false,
+              hit,
+            )
+          )
+            continue;
+          const d = hit.distanceToSquared(ray.origin);
+          if (d < dist) {
+            best = a;
+            dist = d;
+          }
         }
       }
-    }
-    if (best) return best;
+    if (best || nearest) return best || nearest;
     if (
-      !ray.intersectPlane(plane, target) ||
-      target.distanceTo(ray.origin) > 8 ||
-      target.y < 0.02 ||
-      target.y > 1.55
+      !ray.intersectPlane(plane, hit) ||
+      hit.distanceTo(ray.origin) > 8 ||
+      hit.y < 0.02 ||
+      hit.y > 1.55
     )
       return;
-    const free = closestFree(list, messages, target.x, target.y);
-    if (free && Math.abs(free.x - target.x) < 2) return free;
+    const free = closestFree(list, messages, hit.x, hit.y);
+    if (free && Math.abs(free.x - hit.x) < 2) return free;
   }
-  return { refresh, move, pick, spots: () => list };
+  return { refresh, move, animate, pick, spots: () => list };
 }

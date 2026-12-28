@@ -360,6 +360,7 @@ async function start() {
         ? weatherTimes[weatherMode.selectedIndex]
         : season,
     );
+    shore.animate();
     renderer.render(scene, camera);
     if (!shown) {
       $("loading").style.opacity = "0";
