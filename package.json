@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "node --test test/*.test.js",
-    "build": "vite build && node scripts/journal.mjs",
+    "build": "vite build && node scripts/pack.mjs && node scripts/journal.mjs && node scripts/worker.mjs",
     "preview": "vite preview",
     "check:browser": "node scripts/browser.mjs",
     "art": "blender -b -t 3 --python-exit-code 1 -P art/coast.py && blender -b -t 3 --python-exit-code 1 -P art/air.py"

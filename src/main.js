@@ -44,11 +44,17 @@ async function start() {
   size();
   addEventListener("resize", size);
   const loader = new GLTFLoader();
-  const [coast, air] = await Promise.all(
-    ["coast", "air"].map((n) =>
-      loader.loadAsync("/" + n + ".glb").then((r) => r.scene),
-    ),
-  );
+  async function model(name) {
+    const path = "/" + name + ".glb";
+    if (import.meta.env.DEV) return (await loader.loadAsync(path)).scene;
+    const response = await fetch(path + ".bin");
+    if (!response.ok) throw new Error(path);
+    const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+    return (
+      await loader.parseAsync(await new Response(stream).arrayBuffer(), "/")
+    ).scene;
+  }
+  const [coast, air] = await Promise.all(["coast", "air"].map(model));
   const weather = await makeWeather(scene, air, camera);
   const shore = makeShore(scene, coast, air, weather.u, messages);
   const raycast = new T.Raycaster();
