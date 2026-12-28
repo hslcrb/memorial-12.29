@@ -61,3 +61,47 @@ test("a fixed knot, two independently moving tails and finite rotations during r
     assert.ok(d(25).distanceTo(d(44)) > 0.001);
   }
 });
+
+test("the projected foreground ribbon stays selectable after leaving and returning across a tile seam", async () => {
+  const { makeShore } = await import("../src/shore.js");
+  const air = await new GLTFLoader().parseAsync(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    "",
+  );
+  const u = {
+    clockTime: { value: 0 },
+    wind: { value: 0.78 },
+    rain: { value: 0 },
+    snow: { value: 0 },
+  };
+  const shore = makeShore(
+    new T.Scene(),
+    new T.Group(),
+    air.scene,
+    u,
+    new Map(),
+  );
+  const camera = new T.PerspectiveCamera(
+    83 - (16 * 1180) / 740,
+    1180 / 740,
+    0.035,
+    750,
+  );
+  camera.position.set(0.34, 1.63, 1.44);
+  camera.rotation.set(-0.225, -0.915, 0, "YXZ");
+  camera.updateMatrixWorld();
+  const cast = new T.Raycaster();
+  const at = (x, y) => {
+    cast.setFromCamera({ x: (2 * x) / 1180 - 1, y: 1 - (2 * y) / 740 }, camera);
+    return shore.pick(cast.ray);
+  };
+  for (const segment of [0, -9, 0, 12, 0]) {
+    shore.move(segment);
+    shore.animate();
+    if (segment === 0) {
+      assert.equal(at(320, 325).tied, false);
+      assert.equal(at(272, 435).slot, 22);
+      assert.equal(at(281, 379).slot, 22);
+    }
+  }
+});
