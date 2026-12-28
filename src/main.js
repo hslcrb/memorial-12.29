@@ -55,6 +55,12 @@ async function start() {
     ).scene;
   }
   const [coast, air] = await Promise.all(["coast", "air"].map(model));
+  const pen = new FontFace("Pen", "url(/pen.woff2)");
+  try {
+    document.fonts.add(await pen.load());
+  } catch {
+    console.warn("손글씨 글꼴이 없어 기본 글꼴을 씁니다.");
+  }
   const weather = await makeWeather(scene, air, camera);
   const shore = makeShore(scene, coast, air, weather.u, messages);
   const raycast = new T.Raycaster();
