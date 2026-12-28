@@ -77,7 +77,7 @@ export function makeTie(a, patterns) {
     long,
     short,
     exposure,
-    tilt: a.twist * 0.91 + 0.12 * side,
+    tilt: a.twist * 0.79 + 0.115 * side,
     yaw: 0.46 * sin(phase * 7) - a.twist * 0.44,
     row: (((a.segment % 3) + 3) % 3) * CAPACITY + a.slot,
   };
@@ -110,7 +110,7 @@ export function bend(tie, time, wind, data) {
   const gust =
     sin(time * 2.75 - a.x * 2.1 - 0.62 * a.y) +
     0.42 * sin(time * 1.45 - a.x * 0.81);
-  const pressure = wind * exposure * (0.74 + 0.31 * gust);
+  const pressure = wind * exposure * (0.52 + 0.32 * gust);
   rot.setFromEuler(angles.set(0, yaw, tilt));
   head.set(0, 0, 0);
   put(data, index, width);
@@ -135,7 +135,7 @@ export function bend(tie, time, wind, data) {
       const lean =
         tilt + freedom * (opening + drive * (0.92 + 0.34 * t) + flex);
       const lift =
-        freedom * (0.14 + 0.5 * drive + wind * 0.22 * cos(beat - 8 * t));
+        freedom * (0.056 + 0.39 * drive + wind * 0.22 * cos(beat - 8 * t));
       const roll =
         yaw +
         freedom * (crease + 0.39 * wind * ripple + 0.52 * t * wind * flag);
@@ -145,7 +145,13 @@ export function bend(tie, time, wind, data) {
         .multiplyScalar(j === 0 ? width : scale)
         .applyQuaternion(rot);
       // Keep the centre line on the walking side where the cloth meets the mesh.
-      if (head.z + offset.z < 0.013) offset.z = Math.max(0, 0.013 - head.z);
+      if (head.z + offset.z < 0.013) {
+        const z = 0.013 - head.z;
+        const flat = Math.hypot(offset.x, offset.y);
+        const remaining = Math.sqrt(Math.max(0, offset.lengthSq() - z * z));
+        if (flat > 0) offset.multiplyScalar(remaining / flat);
+        offset.z = z;
+      }
       head.add(offset);
       put(data, index + k * 8, width);
     }
@@ -215,7 +221,7 @@ export function folded(material, texture, u) {
         float s=weave.y>.09?(weave.y-.1)/.9:(weave.y-.02)/.06;
         float line=s*1460.;
         float rib=cos(line)*.056*(1.-smoothstep(.7,3.,fwidth(line)));
-        float valley=.74+.26*smoothstep(-.06,.14,s);
+        float valley=.76+.24*smoothstep(-.05,.16,s);
         diffuseColor.rgb*=valley*(1.+rib-.16*band-.13*rain);
       `,
         )
@@ -224,10 +230,21 @@ export function folded(material, texture, u) {
           `
         vec3 view=normalize(vViewPosition);
         float grazing=pow(1.-clamp(abs(dot(normal,view)),0.,1.),3.);
-        float passThrough=max(0.,dot(normal,mat3(viewMatrix)*normalize(vec3(-.47,-.33,1.))));
-        outgoingLight*=vec3(.58,.74,.89);
-        outgoingLight+=diffuseColor.rgb*(.14+.34*passThrough+.085*grazing);
-        outgoingLight+=vec3(.11,.13,.155)*grazing;
+        vec3 backlight=mat3(viewMatrix)*normalize(vec3(-.47,-.33,1.));
+        float passThrough=max(0.,dot(normal,backlight));
+        float woven=pow(max(0.,dot(normal,normalize(view+backlight))),27.);
+        float light=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow shade=directionalLightShadows[0];
+          light=getShadow(directionalShadowMap[0],shade.shadowMapSize,
+            shade.shadowIntensity,shade.shadowBias,shade.shadowRadius,vDirectionalShadowCoord[0]);
+        #endif
+        float skyward=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
+        float rim=(.4+.6*light)*(.19*woven+.13*grazing);
+        outgoingLight*=vec3(.55,.71,.85)*(.85+.28*skyward);
+        outgoingLight+=diffuseColor.rgb*(.23+.37*passThrough*passThrough)*(.62+.38*light);
+        outgoingLight*=.77+.23*light;
+        outgoingLight+=vec3(.95,.91,.85)*rim;
         #include <opaque_fragment>
       `,
         );

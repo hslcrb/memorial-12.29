@@ -1,6 +1,13 @@
 import * as T from "three";
 import { prepareMarsh } from "./marsh.js";
-import { CAPACITY, anchors, closestFree, key, SKY } from "./slots.js";
+import {
+  CAPACITY,
+  segmentAt,
+  anchors,
+  closestFree,
+  key,
+  SKY,
+} from "./slots.js";
 import {
   cutPattern,
   makeTie,
@@ -13,10 +20,10 @@ import {
 
 function inscription({ color, message }) {
   const canvas = document.createElement("canvas");
-  canvas.width = 96;
-  canvas.height = 768;
+  canvas.width = 64;
+  canvas.height = 512;
   const ctx = canvas.getContext("2d");
-  ctx.scale(0.5, 0.5);
+  ctx.scale(1 / 3, 1 / 3);
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, 192, 1536);
   const c = new T.Color(color);
@@ -58,10 +65,10 @@ function inscription({ color, message }) {
 function tint(a, written) {
   const age = 0.5 + 0.5 * Math.sin(a.twist * 36 + a.seed * 57);
   const dye = new T.Color(written ? 0xffffff : SKY);
-  const fade = 0.045 + 0.28 * age * age;
+  const fade = 0.09 + 0.32 * age * age;
   if (written) dye.setRGB(1 + 2.7 * fade, 1 + 0.67 * fade, 1 + 0.14 * fade);
   else dye.lerp(new T.Color(0.89, 0.95, 1), fade);
-  return dye.multiplyScalar(0.9 + 0.19 * Math.cos(13 * a.seed + a.y * 3.8));
+  return dye.multiplyScalar(0.94 + 0.135 * Math.cos(13 * a.seed + a.y * 3.8));
 }
 
 function batch(pattern, mat, depth, count) {
@@ -101,6 +108,10 @@ function farFabric(u) {
     side: T.DoubleSide,
   });
   mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      "outgoingLight*=vec3(.57,.68,.78);\n#include <opaque_fragment>",
+    );
     Object.assign(shader.uniforms, u);
     shader.vertexShader =
       "uniform float clockTime,wind;\n" +
@@ -366,6 +377,7 @@ export function makeShore(scene, coast, air, u, messages) {
     if (best || nearest) return best || nearest;
     if (
       !ray.intersectPlane(plane, hit) ||
+      Math.abs(segmentAt(hit.x) - center) > 1 ||
       hit.distanceTo(ray.origin) > 8 ||
       hit.y < 0.02 ||
       hit.y > 1.55
