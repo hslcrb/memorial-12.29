@@ -1,0 +1,26 @@
+{
+  "name": "memorial-1229",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test test/*.test.js",
+    "build": "vite build && node scripts/pack.mjs && node scripts/journal.mjs && node scripts/worker.mjs",
+    "preview": "vite preview",
+    "check:browser": "node scripts/browser.mjs",
+    "art": "blender -b -t 3 --python-exit-code 1 -P art/coast.py && blender -b -t 3 --python-exit-code 1 -P art/air.py"
+  },
+  "dependencies": {
+    "marked": "18.4.4",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "cf": "1.4.0",
+    "miniflare": "5.20261217.1",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "vite": "8.4.6"
+  },
+  "license": "MIT"
+}

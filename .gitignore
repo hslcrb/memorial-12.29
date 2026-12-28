@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.blend[0-9]*
+.cf/
+.wrangler/
+.env*
+*.sqlite*
+.cache/

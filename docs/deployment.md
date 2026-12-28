@@ -1,0 +1,51 @@
+# 배포 기록과 재현 절차
+
+이 저장소의 운영 서비스는 Cloudflare Workers와 Workers Static Assets, SQLite 기반 Durable Objects를 사용한다. 커밋을 푸시하거나 PR을 머지하는 동작은 별도의 운영 배포를 실행하지 않는다.
+
+## 같은 버전의 파일 만들기
+
+1. Node.js 24에서 `npm ci`, `npm test`, `npm run build`, `npm run check:browser` 순서로 확인한다. Blender 모델은 저장소에 포함한다.
+2. 빌드 결과 중 `dist/`의 모든 파일은 정적 자산이고 `.cache/worker.js`는 모듈 Worker다. 이 모듈이 `MemorialRibbons` 클래스를 내보낸다. 저장소 루트나 `.cache/` 전체를 정적 자산으로 올리지 않는다.
+3. GLB는 빌드에서 gzip 압축한 뒤 복원한 바이트가 원본과 같은지 확인한다. `.glb.bin`은 브라우저가 직접 해제하는 바이너리이므로 원본에 `Content-Encoding: gzip`을 수동으로 붙이지 않는다.
+
+## Workers API 구성
+
+[정적 자산 직접 업로드 절차](https://developers.cloudflare.com/workers/static-assets/direct-upload/)를 따른다. 배포 계정 권한은 운영자의 Cloudflare 연결에서만 사용한다. Git에 계정 토큰이나 단기 업로드 토큰을 남기지 않는다.
+
+- 운영 스크립트 이름은 `memorial-1229`다. 포크는 별도 이름과 별도 호스트를 사용한다.
+- `dist` 아래 각 파일의 상대 경로 앞에 `/`를 붙여 자산 목록을 만든다. 값은 파일별 고유 32자리 16진수 해시와 바이트 수다. 자산 세션을 만든 뒤 요청받은 버킷의 파일을 확장자에 맞는 MIME 유형으로 올린다. 응답의 완료 JWT를 다음 메타데이터에서 사용한다.
+- 모듈을 올릴 때 `worker.js`의 MIME 유형은 `application/javascript+module`이다. 아래는 **후속 배포** 메타데이터다. 배포 전 `<completion-jwt>`는 이번 업로드의 값으로 치환한다.
+
+```json
+{
+  "main_module": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "bindings": [
+    { "type": "assets", "name": "ASSETS" },
+    { "type": "durable_object_namespace", "name": "RIBBONS", "class_name": "MemorialRibbons" },
+    { "type": "ratelimit", "name": "WRITE_LIMITER", "namespace_id": "1229", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "assets": {
+    "jwt": "<completion-jwt>",
+    "config": {
+      "html_handling": "force-trailing-slash",
+      "not_found_handling": "none",
+      "run_worker_first": ["/api/*"]
+    }
+  }
+}
+```
+
+새 서비스의 첫 배포에서만 위와 같은 단계에 `"migrations": { "new_tag": "v1", "steps": [{ "new_sqlite_classes": ["MemorialRibbons"] }] }`을 추가한다. 이미 생성한 클래스는 다시 선언하지 않는다. 재배포할 때는 같은 네임스페이스와 객체 이름 `shore-v1`을 유지한다. [공개 API와 보존 한계](storage.md)를 함께 읽는다.
+
+## 도메인과 검증
+
+운영 영역에서 기존 프록시 DNS 레코드를 유지하고 Worker 라우트 `memorial1229.kr/*`를 스크립트에 연결한다. 새 호스트에 적용할 때에는 현재 대상 및 기존 라우트와 충돌하지 않는지 먼저 확인한다. 배포 후에는 주 화면, 정적 문서, 리본 조회의 HTTPS 응답과 브라우저의 WebGL 오류를 검사한다.
+
+```sh
+curl -fsS -o /dev/null https://memorial1229.kr/
+curl -fsS -o /dev/null https://memorial1229.kr/development/
+curl -fsS -o /dev/null 'https://memorial1229.kr/api/ribbons?from=0&to=0'
+```
+
+장애가 생기면 데이터가 기록되는 객체를 삭제하지 말고 기존 바인딩과 스키마에 호환되는 Worker 버전으로 되돌린다. 공개 글은 테스트 데이터로 복사하지 않는다. 등록, 충돌, 재시작, 복원 검사는 분리된 환경에서 수행한다.

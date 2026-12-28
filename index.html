@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#a3becf" />
+    <title>12ㆍ29여객기참사 추모 공간</title>
+    <meta
+      name="description"
+      content="2024년 12월 29일, 제주항공 2216편의 희생자를 기억합니다. 바닷가 철조망에 서로의 마음을 남깁니다."
+    />
+    <link rel="canonical" href="https://memorial1229.kr/" />
+    <link rel="icon" href="./ribbon-base.svg" />
+    <link rel="stylesheet" href="./src/main.css" />
+  </head>
+  <body>
+    <main>
+      <canvas
+        id="place"
+        tabindex="0"
+        aria-label="12ㆍ29여객기참사 추모 해안"
+        aria-describedby="guide"
+      ></canvas>
+      <p id="guide" class="sr">
+        화면을 끌어서 둘러보고 방향키로 걷습니다. 리본을 눌러 읽거나 쓰고, 빈
+        철망을 눌러 리본을 답니다. Enter로 가까운 리본을 선택하고 N으로 새로
+        답니다. 여는 대괄호와 닫는 대괄호 키로 앞뒤 리본을 살펴봅니다. H로 이용
+        안내를 엽니다.
+      </p>
+      <button id="help" class="sr">이용 안내</button>
+      <output id="status" aria-live="polite"></output>
+      <div id="pointer" hidden></div>
+      <div id="loading" aria-label="풍경을 불러오는 중">
+        <img src="./ribbon-base.svg" alt="" />
+      </div>
+      <noscript
+        >이 해안을 둘러보려면 자바스크립트가 필요합니다.
+        <a href="/development/sources/">이름과 리본에 관한 기록</a></noscript
+      >
+    </main>
+    <dialog id="sheet" aria-labelledby="title">
+      <button id="close" aria-label="닫기">×</button>
+      <div id="swatch" aria-hidden="true"></div>
+      <h1 id="title"></h1>
+      <div id="info" hidden>
+        <p>2024년 12월 29일, 제주항공 2216편의 희생자를 기억합니다.</p>
+        <p>
+          화면을 끌어 둘러보고 길을 누르거나 방향키로 걸으세요. 두 손가락으로도
+          걸을 수 있습니다.
+        </p>
+        <p>
+          리본을 누르면 글을 읽거나 쓸 수 있습니다. 빈 철망을 누르면 새 리본을
+          맬 수 있습니다.
+        </p>
+        <div class="actions">
+          <button id="near">가까운 리본</button
+          ><button class="ok" id="new">새 리본 달기</button>
+        </div>
+        <details>
+          <summary>날씨와 움직임</summary>
+          <select aria-label="날씨" id="weather">
+            <option>흐르는 시간</option>
+            <option>늦은 오후</option>
+            <option>여명</option>
+            <option>푸른 하늘</option>
+            <option>눈</option>
+            <option>비</option>
+          </select>
+          <label><input type="checkbox" id="still" /> 움직임 줄이기</label>
+        </details>
+        <a href="/development/sources/">이름과 리본의 기록</a>
+      </div>
+      <form id="write" hidden>
+        <fieldset id="colors">
+          <legend>리본 색</legend>
+          <div id="choices"></div>
+          <small id="colorName" aria-live="polite"></small>
+        </fieldset>
+        <label for="text">남길 글</label>
+        <input
+          id="text"
+          type="text"
+          autocomplete="off"
+          required
+          placeholder="기억하고 싶은 마음을 적어 주세요"
+        />
+        <small id="count">0 / 80</small>
+        <p>
+          남긴 글은 누구나 읽을 수 있고 수정하거나 지울 수 없습니다. 개인 정보와
+          링크는 적지 말아 주세요.
+        </p>
+        <button class="ok" id="review">다시 읽어보기</button>
+      </form>
+      <div id="read" hidden>
+        <blockquote id="word" dir="auto"></blockquote>
+        <div id="confirm">
+          <p id="warning">이대로 공개하면 다시 고치거나 지울 수 없습니다.</p>
+          <div class="actions">
+            <button id="back" aria-describedby="word warning">고쳐 쓰기</button
+            ><button class="ok" id="save">글 남기기</button>
+          </div>
+        </div>
+        <button id="beside" aria-describedby="word">곁에 리본 달기</button>
+      </div>
+      <p role="alert" id="error"></p>
+    </dialog>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

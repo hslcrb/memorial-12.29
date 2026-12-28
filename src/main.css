@@ -1,0 +1,256 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: #b5cbd9;
+  font:
+    15px/1.67 system-ui,
+    "Apple SD Gothic Neo",
+    sans-serif;
+  color: #203749;
+  word-break: keep-all;
+}
+canvas,
+main,
+#loading {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: pinch-zoom;
+  outline: 0;
+  user-select: none;
+}
+#loading {
+  background: linear-gradient(#83b0cc, #efdacd);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+#loading img {
+  width: 31px;
+}
+.sr:not(:focus) {
+  position: fixed;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#help:focus {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+}
+#status,
+#pointer {
+  position: fixed;
+  color: white;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+  background: #122634a8;
+  border-radius: 24px;
+  padding: 9px 17px;
+  backdrop-filter: blur(8px);
+  transition: opacity 0.25s;
+}
+#pointer {
+  font-size: 13px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+#status {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(5%, env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: 90%;
+}
+#status:empty {
+  opacity: 0;
+}
+noscript {
+  position: absolute;
+  inset: 20% 10%;
+}
+dialog {
+  border: 0;
+  margin: auto;
+  border-radius: 19px;
+  box-shadow: 0 18px 90px #071e3338;
+  padding: 33px clamp(21px, 6vw, 36px) 30px;
+  width: min(410px, 92vw);
+  max-height: 88dvh;
+  background: #fdfcf8f7;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #23394852;
+  backdrop-filter: blur(5px);
+}
+#swatch {
+  background: var(--ribbon, #83cdf2);
+  height: 35px;
+  width: 33px;
+  mask: url(../ribbon-base.svg) center/contain no-repeat;
+}
+h1,
+blockquote {
+  font-family: "Noto Serif CJK KR", "Batang", serif;
+}
+h1 {
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  margin: 9px 0 18px;
+}
+p,
+small,
+label,
+legend,
+summary,
+a {
+  font-size: 14px;
+  color: #425869;
+}
+small {
+  font-size: 13px;
+}
+#count {
+  display: block;
+  text-align: right;
+}
+#colors {
+  margin: 0 0 18px;
+  padding: 0;
+  border: none;
+}
+#choices,
+.actions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+#choices {
+  margin: 10px 0 5px;
+  gap: clamp(9px, 2.9vw, 15px);
+}
+.color {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: var(--c);
+  border-radius: 50%;
+  border: 1px solid #33445520;
+}
+.color[aria-pressed="true"] {
+  outline: 1.5px solid #375166;
+  outline-offset: 3px;
+}
+.custom {
+  background: conic-gradient(
+    #fa8787,
+    #ffdf70,
+    #85d9a8,
+    #7ec1f7,
+    #c39cf8,
+    #fa8787
+  );
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: white;
+  font: 24px system-ui;
+}
+#custom {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.custom:focus-within,
+button:focus-visible {
+  outline: 2px solid #235678;
+  outline-offset: 3px;
+}
+#text,
+select {
+  width: 100%;
+  border: 1px solid #bfced5;
+  border-radius: 8px;
+  background: white;
+  color: #102b40;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px 12px;
+  margin: 5px 0;
+}
+button {
+  cursor: pointer;
+  border: none;
+  background: #e6edef;
+  color: #203749;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  min-height: 44px;
+  padding: 10px 16px;
+}
+.actions button,
+form button.ok,
+#beside {
+  width: 100%;
+}
+button.color {
+  min-height: 0;
+}
+button.ok {
+  background: #24506a;
+  color: #fff;
+}
+button:hover {
+  filter: brightness(0.94);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+#close {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  background: none;
+  font: 300 26px/1 system-ui;
+}
+blockquote {
+  margin: 30px 0;
+  color: #203e52;
+  line-height: 1.9;
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+#error {
+  color: #9a3026;
+  margin-bottom: 0;
+}
+#error:empty {
+  display: none;
+}
+details {
+  margin: 18px 0 8px;
+}
+summary {
+  cursor: pointer;
+}
