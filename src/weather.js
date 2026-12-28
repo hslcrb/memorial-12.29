@@ -27,78 +27,145 @@ uniform sampler2D evening, blue, cloud;
 uniform vec3 mist;
 uniform float clearDay,dawn,rain,snow,clockTime,sun;
 const float PI=3.14159265;
-vec3 atmosphere(vec3 ray) {
+// Give clouds a little local contrast in the sky. Their low frequencies
+// alone survive reflection by thousands of unresolved surface ripples.
+vec3 plate(sampler2D imageMap,vec2 uv,bool detail) {
+  if(!detail) return textureLod(imageMap,uv,3.6).rgb;
+  vec3 base=texture2D(imageMap,uv).rgb;
+  return base+.43*(base-textureLod(imageMap,uv,5.4).rgb);
+}
+vec3 atmosphere(vec3 ray,bool detail) {
   float az=atan(ray.x,-ray.z)-sun;
   float alt=asin(clamp(ray.y,-1.,1.));
   vec2 st=vec2(.602+az/(2.*PI),.5+(alt-.065)/PI);
-  vec3 c=texture2D(evening,st).rgb;
+  // Fade the mirrored underside of the panorama into coastal haze.
+  vec3 c=plate(evening,vec2(st.x,st.y+.013*(1.-smoothstep(.0,.079,alt))),detail);
   float glow=pow(max(0.,cos(az)),12.)*exp(-abs(alt-.095)*4.);
   c=mix(c*c*1.03,c,vec3(.76,.75,.9));
   c*=mix(vec3(1.02,1.,1.02),vec3(1.29,.95,.79),glow+.45*exp(-abs(alt)*5.));
   c+=glow*vec3(.12,.064,.031);
-  c=mix(c,c*vec3(.8,.85,1.04)+vec3(.155,.075,.075)*exp(-abs(alt-.1)*3.),dawn);
+  c=mix(c,c*vec3(.72,.77,1.01)+vec3(.216,.102,.078)*exp(-abs(alt-.1)*3.),dawn);
+  c=mix(c,vec3(.96,.79,.70)+vec3(.14,.033,-.025)*glow,
+        .25*(1.-smoothstep(.0,.083,alt)));
   st.y+=.016;
   st.x+=sin(clockTime*.006)*.032;
-  if (clearDay>.001) c=mix(c,texture2D(blue,st).rgb*vec3(.74,.97,1.23),clearDay);
-  if (rain+snow>.001){
-    vec3 grey=texture2D(cloud,st).rgb;
-    c=mix(c,grey*vec3(.89,.98,1.06)+snow*.18-rain*.18,rain+snow);
+  if (clearDay>.001) {
+    vec3 sky=plate(blue,st,detail)*vec3(.76,.956,1.16);
+    sky=mix(sky,vec3(.87,.94,.98),.56*exp(-abs(alt)*15.));
+    c=mix(c,sky,clearDay);
   }
-  float inland=smoothstep(-.25,-.018,ray.z);
-  float horizon=1.-smoothstep(.009,.13,abs(ray.y));
+  if (rain+snow>.001){
+    vec3 grey=plate(cloud,st,detail);
+    vec3 storm=grey*vec3(.89,.98,1.06)+snow*.18-rain*.18;
+    storm=mix(storm,mist,.38*exp(-abs(alt)*10.));
+    c=mix(c,storm,rain+snow);
+  }
+  float inland=smoothstep(-.69,.0,ray.z);
+  float horizon=1.-smoothstep(.0,.18,abs(ray.y));
   return mix(c,mist,inland*horizon);
 }
 `;
+// The displaced Blender grid carries the long swell. Interpolate its analytic
+// slope so that the reflection remains continuous at triangle boundaries.
+const swellCode = `
+uniform float clockTime, rain;
+varying vec3 point;
+varying vec2 slope;
+void addWave(inout vec3 wave, vec2 p, vec2 k, float amplitude, float phase) {
+  float a=dot(k,p)-sqrt(9.81*length(k))*clockTime+phase;
+  // A second harmonic sharpens the windward edge of a breaking crest.
+  wave+=amplitude*vec3(sin(a)-.16*cos(2.*a),k*(cos(a)+.32*sin(2.*a)));
+}
+void main(){
+  vec3 p=(modelMatrix*vec4(position,1.)).xyz;
+  vec3 wave=vec3(0.);
+  addWave(wave,p.xz,vec2(.22,.83),.148,1.4);
+  addWave(wave,p.xz,vec2(-.61,1.14),.104,2.7);
+  addWave(wave,p.xz,vec2(.89,1.55),.071,.37);
+  addWave(wave,p.xz,vec2(-1.68,.87),.042,4.9);
+  addWave(wave,p.xz,vec2(.39,2.48),.045,3.1);
+  wave*=(1.+rain*.50)*(1.-smoothstep(29.,90.,distance(cameraPosition,p)));
+  p.y=-2.7+wave.x;
+  slope=wave.yz;
+  point=p;
+  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+}`;
+
 const oceanCode = `
 varying vec3 point;
+varying vec2 slope;
 uniform sampler2D noiseField;
-float field(vec2 uv) {return texture2D(noiseField,uv).r-.5;}
-float ripples(vec2 p){
-  vec2 phase=vec2(.011,.037)*clockTime;
-  float n=field(p*.059+phase)*.58;
-  n+=field(p*.13-phase.yx)*.31;
-  n+=field(p*.34+phase*1.73)*.18;
-  n+=field(p*.93-phase*.5)*.09;
-  return n;
-}
+vec3 chop(vec2 p){return texture2D(noiseField,p).rgb*2.-1.;}
 void main(){
   vec3 ray=normalize(point-cameraPosition);
   float d=length(point-cameraPosition);
+  float t=clockTime;
   vec2 p=point.xz;
-  float h=ripples(p*vec2(.65,1.));
-  float w=ripples(p.yx*vec2(1.4,.54)+19.);
-  vec3 normal=normalize(cross(dFdx(point),dFdy(point)));
-  if(normal.y<0.) normal=-normal;
-  normal=normalize(mix(normal,vec3(0,1,0),smoothstep(20.,85.,d))+vec3(w,.0,h)*(.95+.55*rain));
-  vec3 reflection=reflect(ray,normal);
-  vec3 spec=atmosphere(normalize(vec3(reflection.x,abs(reflection.y),reflection.z)));
-  vec3 body=mix(vec3(.055,.285,.396),vec3(.13,.55,.6),exp(-d*.075));
-  body+=.2*h+.26*(point.y+2.7);
-  body=mix(body,body*vec3(.67,.74,.83),rain);
-  float glint=dot(reflection,normalize(vec3(sin(sun),.10,-cos(sun))));
-  vec3 color=mix(body,spec,.18+.51*pow(1.-abs(dot(normal,ray)),5.));
-  color+=vec3(1.,.78,.45)*(pow(max(glint,0.),190.)*.52+1.4*pow(max(glint,0.),1800.))*(1.-rain-snow-clearDay);
-  float crest=point.y+2.7+.12*h;
-  float surf=smoothstep(-10.,-2.,p.y);
-  float lace=field(p*.071+clockTime*.012)+w;
-  float foam=smoothstep(.19,.3,crest+.085*lace+.14*surf);
-  foam+=smoothstep(-5.5,-2.7,p.y+1.7*lace+.55*sin(p.x+clockTime))*smoothstep(-.38,.33,lace);
-  color=mix(color,vec3(.88,.93,.93),min(1.,foam)*.82);
-  vec3 haze=atmosphere(normalize(vec3(ray.x,.008,ray.z)));
-  color=mix(color,haze,.65*smoothstep(22.,182.,d)+.35*smoothstep(175.,350.,d));
+  // Crosswinds carry the shorter waves at different speeds. Bend the
+  // fine ripple field around the moving swell instead of scrolling one map.
+  vec3 a=chop(p*vec2(.032,.057)-t*vec2(.013,.057));
+  vec2 q=p+.21*slope+.11*a.xy;
+  vec3 b=chop(q*vec2(.086,.143)+t*vec2(.027,-.076));
+  vec3 c=chop((q+.031*b.xy)*vec2(.265,.338)-t*vec2(.073,.134));
+  vec3 f=chop(p*vec2(.64,.95)+t*vec2(.125,-.269));
+  vec2 capillary=.26*a.xy+.18*b.xy+.14*c.xy+(.09+rain*.17)*f.xy;
+  // Across a grazing surface the pixel footprint is many times longer
+  // than it is wide. Retain distant bands of crossed swell under the haze.
+  vec2 bands=textureLod(noiseField,p*vec2(.016,.013)-t*vec2(.007,.034),
+                         clamp(log2(max(1.,d*.017)),0.,4.)).rg*2.-1.;
+  vec2 grad=slope+capillary*vec2(.94,1.25)*(1.+.28*rain)
+    +bands*vec2(.14,.31)*smoothstep(12.,54.,d);
+  vec3 normal=normalize(vec3(-grad.x,1.,-grad.y));
+  vec3 r=reflect(ray,normal);
+  float facing=max(0.,-dot(ray,normal));
+  float fresnel=.055+.72*pow(1.-facing,4.);
+  float crest=point.y+2.7;
+  float shoal=1.-smoothstep(3.,22.,-p.y);
+  vec3 deep=mix(vec3(.026,.165,.268),vec3(.042,.301,.374),shoal);
+  vec3 scatter=vec3(.104,.244,.26)*max(0.,.28+crest+.24*a.z-.44*grad.y);
+  vec3 body=(deep+scatter)*(1.-.19*rain);
+  vec3 spec=atmosphere(vec3(r.x,abs(r.y),r.z),false);
+  // Blue troughs occlude the reflected sky near the grazing angle.
+  float visibility=smoothstep(-.25,.19,r.y);
+  vec3 color=mix(body,spec,fresnel*mix(.41,1.,visibility));
+  vec3 light=normalize(vec3(sin(sun),.10,-cos(sun)));
+  float shine=max(0.,dot(r,light));
+  float path=pow(max(0.,dot(normalize(vec3(ray.x,0.,ray.z)),light)),22.);
+  float glow=.12*path+.40*pow(shine,80.)+3.4*pow(shine,1440.);
+  color+=vec3(1.,.72,.37)*glow*(1.-rain-snow-clearDay)*visibility;
+  color+=vec3(.83,.92,1.)*clearDay*1.1*pow(max(0.,dot(r,normalize(vec3(.42,.74,-.63)))),960.);
+  // Whitecaps break only at steep, high crests. Leave a translucent,
+  // ragged fringe around each crest, and a wash of bubbles at the rocks.
+  float turbulent=.49*a.z+.28*b.z+.21*c.z+.12*f.z;
+  float height=crest+.21*turbulent+.024*length(grad);
+  float edge=smoothstep(.208,.331,height+.085*shoal+.006*rain);
+  float wash=smoothstep(-6.3,-2.3,p.y+2.8*turbulent+.61*sin(p.x*.94-t));
+  float bubbles=abs(b.z+.58*c.z+.43*f.z);
+  float web=1.-smoothstep(.04,.22,bubbles);
+  float froth=clamp(edge*(.32+.57*web+.39*f.z)+wash*(.21+.51*web+.33*c.z),0.,1.);
+  color=mix(color,vec3(.88,.94,.95)*(1.-rain*.21),froth);
+  vec3 haze=atmosphere(normalize(vec3(ray.x,.008,ray.z)),false);
+  float fog=1.-exp(-d*(.0044+.013*rain+.018*snow));
+  color=mix(color,haze,fog*.84);
   gl_FragColor=vec4(color,1.);
 }`;
+
 function makeNoise() {
-  // Tileable multi-scale noise. Hardware mips suppress distant glitter.
+  // Periodic height in blue, spatial derivatives in red and green.
+  // Hardware mipmaps integrate unresolved wavelets near the horizon.
   const size = 256,
     samples = new Float32Array(size * size);
+  let seed = 1229;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296 - 0.5;
+  };
+  const smooth = (x) => x * x * (3 - 2 * x);
+  const lerp = T.MathUtils.lerp;
   for (let n = 16; n <= size; n *= 2) {
-    const rand = Float32Array.from(
-      { length: n * n },
-      () => Math.random() - 0.5,
-    );
+    const rand = Float32Array.from({ length: n * n }, random);
     const at = (x, y) => rand[(y % n) * n + (x % n)];
-    const lerp = T.MathUtils.lerp;
+    const amplitude = Math.pow(16 / n, 1.08);
     for (let j = 0; j < size; j++)
       for (let i = 0; i < size; i++) {
         const a = (i * n) / size,
@@ -107,16 +174,24 @@ function makeNoise() {
           y = Math.floor(b);
         samples[j * size + i] +=
           lerp(
-            lerp(at(x, y), at(x + 1, y), a - x),
-            lerp(at(x, y + 1), at(x + 1, y + 1), a - x),
-            b - y,
-          ) * Math.pow(16 / n, 0.66);
+            lerp(at(x, y), at(x + 1, y), smooth(a - x)),
+            lerp(at(x, y + 1), at(x + 1, y + 1), smooth(a - x)),
+            smooth(b - y),
+          ) * amplitude;
       }
   }
-  const data = Uint8Array.from(samples, (v) =>
-    Math.max(0, Math.min(255, (v + 0.5) * 255)),
-  );
-  const texture = new T.DataTexture(data, size, size, T.RedFormat);
+  const data = new Uint8ClampedArray(size * size * 4);
+  const height = (i, j) =>
+    samples[((j + size) % size) * size + ((i + size) % size)];
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      const k = 4 * (j * size + i);
+      data[k] = 128 + 510 * (height(i + 1, j) - height(i - 1, j));
+      data[k + 1] = 128 + 510 * (height(i, j + 1) - height(i, j - 1));
+      data[k + 2] = 128 + 210 * height(i, j);
+      data[k + 3] = 255;
+    }
+  const texture = new T.DataTexture(new Uint8Array(data.buffer), size, size);
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
   texture.generateMipmaps = true;
   texture.magFilter = T.LinearFilter;
@@ -137,23 +212,26 @@ function precipitation(scene, u) {
       transparent: true,
       depthWrite: false,
       vertexShader: `
-      uniform float clockTime,snow,rain;
+      uniform float clockTime,snow,rain,fallDistance;
       varying float opacity;
       void main(){
         float t=clockTime;
-        vec3 fall=vec3(.13*t+snow*.04*sin(t+position.z*61.),-(.12+rain*1.58)*t,.033*t);
+        float size=.57+.65*fract(position.x*87.57);
+        float gust=.034*sin(1.42*t+position.y*6.);
+        vec3 fall=vec3(.13*t+gust+snow*.046*sin(t+position.z*61.),
+                       -fallDistance*size,.033*t);
         vec3 r=vec3(19.,10.,19.);
         vec3 p=(fract(position+fall-cameraPosition/r)-.5)*r;
-        opacity=(1.-smoothstep(5.,9.,length(p)))*(.8*snow+.51*rain);
+        opacity=(1.-smoothstep(5.,9.,length(p)))*(.78*snow+.42*rain)*size;
         gl_Position=projectionMatrix*viewMatrix*vec4(p+cameraPosition,1.);
-        gl_PointSize=(snow*3.5+rain*21.)*clamp(5./length(p),.5,1.7);
+        gl_PointSize=(snow*4.6+rain*25.)*size*clamp(5./length(p),.55,2.);
       }`,
       fragmentShader: `
       uniform float rain;
       varying float opacity;
       void main(){
         vec2 p=gl_PointCoord-.5;
-        p.x=(p.x-rain*.24*p.y)*(1.+rain*15.);
+        p.x=(p.x-rain*.24*p.y)*(1.+rain*10.);
         gl_FragColor=vec4(.86,.92,1.,opacity*(1.-smoothstep(.14,.51,length(p))));
       }`,
     }),
@@ -167,6 +245,7 @@ export async function makeWeather(scene, air, camera) {
   const u = {};
   for (const name of [
     "clockTime",
+    "fallDistance",
     "dawn",
     "clearDay",
     "snow",
@@ -193,23 +272,13 @@ export async function makeWeather(scene, air, camera) {
     vertexShader: `varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader:
       skyCode +
-      `varying vec3 dir;void main(){gl_FragColor=vec4(atmosphere(normalize(dir)),1.);}`,
+      `varying vec3 dir;void main(){gl_FragColor=vec4(atmosphere(normalize(dir),true),1.);}`,
   });
   sky.renderOrder = -5;
   ocean.material = new T.ShaderMaterial({
     uniforms: u,
     side: T.DoubleSide,
-    vertexShader: `
-      uniform float clockTime, rain;
-      varying vec3 point;
-      void main(){
-        vec3 p=(modelMatrix*vec4(position,1.)).xyz;
-        float x=p.x,z=p.z,t=clockTime;
-        float swell=.12*sin(.38*x+1.21*z-1.92*t)+.064*sin(-.7*x+1.86*z-2.48*t)+.042*sin(1.32*x+2.73*z-3.1*t);
-        p.y=-2.7+swell*(1.+rain*.78)*(1.-smoothstep(35.,80.,distance(cameraPosition,p)));
-        point=p;
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-      }`,
+    vertexShader: swellCode,
     fragmentShader: skyCode + oceanCode,
   });
   const drops = precipitation(scene, u);
@@ -253,6 +322,8 @@ export async function makeWeather(scene, air, camera) {
         storm * 0.53;
       springState = spring(springState, load, Math.min(0.1, time - lastTime));
       u.wind.value = springState.bend;
+      // Integrate speed as snow turns to rain, keeping every drop continuous.
+      u.fallDistance.value += (time - lastTime) * (0.12 + storm * 1.12);
       lastTime = time;
       ocean.position.x = camera.position.x;
       sky.position.copy(camera.position);
