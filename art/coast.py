@@ -117,6 +117,7 @@ def line(mesh, a, b, radius, color, count=10, caps=False, flat=False):
     pipe(mesh, [a, b], [radius] * 2, [color] * 2, count, caps, flat)
 
 
+COLUMNS = 48
 DX = 3 / 46
 
 
@@ -139,7 +140,7 @@ def weave():
     for i in range(-46, 46):
         path, color = [], []
         # Each vertical wire traces a flattened helix. Its short turns interlock
-        # with the neighbouring wire with 0.8 mm clearance at the narrowest point.
+        # with its neighbour while keeping the two strands separate.
         for row in range(17):
             s = 1 if (i + row) % 2 else -1
             node = knot(i + (s > 0), row)
@@ -192,10 +193,10 @@ def fence():
     return mesh
 
 
-def sand_texture(mesh):
+def mineral_texture(mesh, stone=False):
     """Periodic mineral grains, grit and worn shells over patches of compacted soil."""
     import numpy as np
-    n = 640
+    n = 384 if stone else 640
     rng = np.random.default_rng(1229)
     grain = rng.normal(.76, .074, (n, n))
 
@@ -213,7 +214,7 @@ def sand_texture(mesh):
         grain += noise(freq) * contrast
     # Small oblique stones with a shallow undercut and a chalky upper edge.
     y, x = np.mgrid[-9:10, -9:10]
-    for i in range(1250):
+    for i in range(0 if stone else 1250):
         cx, cy = rng.integers(n, size=2)
         r = rng.uniform(1, 2.6) if i > 155 else rng.uniform(2.6, 6.5)
         theta = rng.uniform(0, tau)
@@ -225,10 +226,14 @@ def sand_texture(mesh):
         pebble = mix(.35, lum, np.clip((1-radius)*r, 0, 1))
         region = (cy + y) % n, (cx + x) % n
         grain[region] = mix(grain[region], pebble, mask)
+    if stone:
+        # Dark veins cut through a mottled stone surface.
+        veins = np.abs(noise(5) + noise(12)*.36 + noise(38)*.15)
+        grain += .07 + noise(34)*.051 - .28 * np.exp(-veins*15)
     grain = np.clip(grain, .11, 1)
     tint = .04 * noise(23) + .06 * noise(181)
     rgba = np.stack((grain-tint, grain, grain+tint, np.ones_like(grain)), axis=2)
-    tex = bpy.data.images.new('Quartz & shell', n, n, alpha=False)
+    tex = bpy.data.images.new('Shale' if stone else 'Quartz & shell', n, n, alpha=False)
     tex.pixels.foreach_set(np.clip(rgba, 0, 1).astype('f').ravel())
     tex.pack()
     tree = mesh.mat.node_tree
@@ -274,13 +279,13 @@ def earth_tint(x, z):
 
 def ground():
     mesh = Mesh('Ground', 'Shore · sand & shell', .94)
-    sand_texture(mesh)
+    mineral_texture(mesh)
     # Rows progress from the submerged foot of the cliff to the dune crest.
     coast = (-4.28, -3.18, -2.71, -2.51, -2.06, -1.88, -1.28, -.96, -.47, -.25)
     inland = (-1.17, -.94, -.61, -.29, -.13, .02, .17, .33, .52, .78, 1.1, 1.57,
               2.15, 2.72, 3.12, 3.47, 3.83, 4.23, 4.7, 5.17, 5.7, 6.3, 6.86, 7.44, 8.15)
     prev = []
-    count = 48
+    count = COLUMNS
     # Local variation is periodic in x, including the road's outer columns.
     for j in range(len(coast) + len(inland)):
         row = []
@@ -309,6 +314,7 @@ def ground():
 
 def stones():
     mesh = Mesh('Rocks', 'Shale & cast concrete', .88)
+    mineral_texture(mesh, stone=True)
     rng = Random(101)
     r, pick = rng.uniform, rng.choice
     shale = [rgb(s) for s in ('766854', '827767', '565656', '706c61', 'a08d6f', '5c5754')]
@@ -321,7 +327,7 @@ def stones():
         for j in range(n):
             a = -tau * (j + r(-.14,.14)) / n
             pts.append((r(.72, 1.15)*cos(a), r(.72, 1.15)*sin(a)))
-        rings = ((-.47, .86), (.52, 1), (.91, .72)) if detail else ((-.3, 1), (.81, .56))
+        rings = ((-.52, .8), (.39, 1), (.87, .62)) if detail else ((-.43, 1), (.74, .48))
         prev = []
         for t, radius in rings:
             ring = []
@@ -332,7 +338,7 @@ def stones():
                 lum = (.48+.52*fade(-.23,.9,t))*r(.82,1.2)
                 lum *= .52+.48*fade(-2.72,-2.32,top)
                 ring.append(mesh.point((x+cos(theta)*dx-sin(theta)*dz, top,
-                                        z+sin(theta)*dx+cos(theta)*dz), color*lum))
+                                        z+sin(theta)*dx+cos(theta)*dz), color*lum*1.27))
             if prev:
                 mesh.bridge(prev, ring, True)
             prev = ring
@@ -353,6 +359,7 @@ def stones():
         center = mesh.point((x,.085,-.045),rgb('767568'))
         for j in range(len(ring)):
             mesh.tri(center,ring[j-1],ring[j], True)
+    mesh.footing_faces = len(mesh.tris)
     # Outcrops and loose rock are concentrated in faults near the cliff.
     for i in range(7):
         x, z = r(-3,3), r(-3.4,-1.32)
@@ -364,7 +371,7 @@ def stones():
     for i in range(22):
         x, z = r(-3,3), r(-1.13,-.63)
         w = r(.067,.38)
-        crag(x,land(x,z)-.14,z,w,w*r(.68,1.6)+.11,w*r(.6,1.2),pick(shale))
+        crag(x,land(x,z)-.14,z,w,w*r(.51,1.13)+.11,w*r(.6,1.2),pick(shale))
     for i in range(130):
         x, z = r(-3,3), r(-.89,5.32)
         path = .48 < z < 3.67
@@ -372,6 +379,23 @@ def stones():
         crag(x,land(x,z)-.004,z,w,w*r(.36,.87),w*r(.46,1),
              pick(pick((shale,chalk))), n=5, detail=False)
     return mesh
+
+
+def weathered_normals(data, footing_faces):
+    # Blend corner and face normals to soften only the weathered rock edges.
+    # For a given face, project grit along the dominant normal axis.
+    uv = data.uv_layers.new(name='Mineral grain')
+    normals = []
+    for poly in data.polygons:
+        face = poly.normal.copy()
+        axis = max(range(3), key=lambda i: abs(face[i]))
+        smooth = 0 if poly.index < footing_faces else .64
+        poly.use_smooth = True
+        for i in poly.loop_indices:
+            vert = data.vertices[data.loops[i].vertex_index]
+            uv.data[i].uv = (vert.co[(axis+1) % 3]*1.2, vert.co[(axis+2) % 3]*1.2)
+            normals.append(mix(face, vert.normal, smooth).normalized())
+    data.normals_split_custom_set(normals)
 
 
 def meadow():
@@ -404,11 +428,12 @@ def meadow():
 
     def tuft(origin, height, blades):
         palette = pick(gold)
-        for _ in range(blades):
+        for blade in range(blades):
             a = r(0, tau)
             tilt = SIDE*cos(a) + FRONT*sin(a)
             across = FRONT*cos(a) - SIDE*sin(a)
             base = origin + tilt * height * r(0,.27)
+            base.y = land(base.x,base.z) - .05
             h = height*r(.52,1.29)
             w = min(.032,h*r(.045,.096)) + .002
             lean = r(.18,.91)
@@ -419,6 +444,8 @@ def meadow():
                 sweep = (gust*SIDE+lean*tilt) * (t**1.72)
                 arch = t - (lean*t)**2 * .78
                 parts.append((base+h*(sweep+arch*UP), width*w, color*lum, t))
+            if blade % 2:
+                del parts[1]
             sheet(grass, parts, across, 0, min(.62,height))
 
     def plume(origin, height):
@@ -456,7 +483,7 @@ def meadow():
             length = reach * r(.63,1.1)
             wing = side_vector(azimuth) * (.55 - k*.46)
             spine = UP*(.9-k*.26) + 2*wind
-            width = r(.006,.017)
+            width = r(.008,.021)
             silk = pale*r(.74, 1.03)
             parts = []
             for t, w, c in ((0,.23,stem_color),(.35,1,silk*.86),(.72,.66,silk),(1,0,silk*1.2)):
@@ -479,6 +506,21 @@ def meadow():
             tuft(base, height, rng.randint(8,15))
             if i < stems:
                 plume(base, tall * (.63+.45*patch))
+    # Short, single-triangle shoots fill gaps under the longer leaves.
+    for i in range(334):
+        z = r(3.97,7.97) if i < 249 else r(-1.0,-.19)
+        x = r(-3,3)
+        height = r(.18,.51) if i < 249 else r(.09,.31)
+        clump = Vector((x,0,z))
+        for j in range(10):
+            a = r(0,tau)
+            side = FRONT*cos(a) - SIDE*sin(a)
+            offset = SIDE*cos(a) + FRONT*sin(a)
+            base = clump + offset*r(0,.15)
+            base.y = land(base.x,base.z) - .052
+            tip = base + (UP*r(.72,1.41) + offset*r(.11,.72) + SIDE*.4)*height
+            sheet(grass, [(base,r(.012,.029),pick(gold)*.35,0),
+                          (tip,0,pick(straw)*1.21,1)], side, 0, height)
     return grass, reeds
 
 
@@ -493,13 +535,30 @@ def build():
             assert len(m.bend) == len(m.verts)
             weight = data.attributes.new('_bend', 'FLOAT', 'POINT')
             weight.data.foreach_set('value', m.bend)
+        if m.name == 'Rocks':
+            weathered_normals(data, m.footing_faces)
         if m.name == 'Ground':
             # Equal normals on both copies of a tile boundary prevent a light seam.
             normals = [v.normal.copy() for v in data.vertices]
-            for i in range(0,len(normals),49):
-                normals[i] = normals[i+48] = (normals[i] + normals[i+48]).normalized()
+            for i in range(0, len(normals), COLUMNS + 1):
+                end = i + COLUMNS
+                a, b = data.vertices[i].co, data.vertices[end].co
+                assert (b - a - SIDE*6).length < 1e-6
+                assert (Vector(m.colors[i]) - Vector(m.colors[end])).length < 1e-6
+                normals[i] = normals[end] = (normals[i] + normals[end]).normalized()
             data.normals_split_custom_set_from_vertices(normals)
+        assert min(p.area for p in data.polygons) > 1e-10, m.name
     total = sum(len(m.tris) for m in meshes)
+    assert total <= 55_000
+    # Opening the .blend shows a visitor-side view of the painted meshes.
+    for area in bpy.context.screen.areas:
+        if area.type == 'VIEW_3D':
+            space = area.spaces.active
+            space.shading.color_type = 'VERTEX'
+            space.overlay.show_overlays = False
+            space.region_3d.view_location = (0, 0, .72)
+            space.region_3d.view_rotation = Vector((.45, 1, -.39)).to_track_quat('-Z', 'Y')
+            space.region_3d.view_distance = 4.4
     print(f'{total} triangles per 6 m')
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'art' / 'coast.blend'), compress=True)
     bpy.ops.export_scene.gltf(
