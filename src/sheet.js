@@ -103,6 +103,7 @@ export function makeSheet({
     if (busy) e.preventDefault();
   };
   dialog.onclose = () => {
+    if (dialog.open) return;
     $("place").focus();
     place = null;
   };
