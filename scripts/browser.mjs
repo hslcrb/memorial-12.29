@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { preview } from "vite";
+
+// Always spin up a disposable, isolated server. Never post examples to the memorial.
+process.env.MEMORIAL_DB = ":memory:";
+const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+const url = "http://127.0.0.1:" + server.httpServer.address().port;
+const browser = await chromium.launch({
+  executablePath:
+    process.env.CHROMIUM ||
+    (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
+  args: ["--enable-unsafe-swiftshader"],
+});
+const errors = [];
+const capture = process.env.CAPTURE;
+if (capture) mkdirSync(capture, { recursive: true });
+const shot = async (page, name) => {
+  if (capture)
+    await page.screenshot({ path: capture + "/" + name + ".jpg", quality: 93 });
+};
+async function visit(width, height, touch = false) {
+  const page = await browser.newPage({
+    viewport: { width, height },
+    hasTouch: touch,
+    isMobile: touch,
+    reducedMotion: "reduce",
+  });
+  page.setDefaultTimeout(45000);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !m.text().includes("409"))
+      errors.push(m.text());
+  });
+  await page.goto(url);
+  await page.locator("[data-ready]").waitFor();
+  await page.waitForTimeout(850);
+  return page;
+}
+try {
+  const p = await visit(1180, 740);
+  await shot(p, "coast");
+  for (const [k, name] of [
+    ["2", "dawn"],
+    ["3", "clear"],
+    ["4", "snow"],
+    ["5", "rain"],
+    ["1", "evening"],
+  ]) {
+    await p.keyboard.press(k);
+    await p.waitForTimeout(180);
+    await shot(p, name);
+  }
+  console.log("five weather modes");
+  await p.mouse.click(268, 412);
+  assert.equal(await p.locator("#title").textContent(), "리본에 글 남기기");
+  assert.equal(await p.locator("#colors").isHidden(), true);
+  const message = "시험용 글 · 함께 기억합니다";
+  await p.locator("#text").fill(message);
+  await p.locator("#review").click();
+  assert.equal(await p.locator("blockquote").textContent(), message);
+  await p.locator("#back").click();
+  assert.equal(await p.locator("#text").inputValue(), message);
+  await p.locator("#review").click();
+  await p.locator("#save").click();
+  await p.locator("dialog").waitFor({ state: "hidden" });
+  await shot(p, "written-test");
+  console.log("pointer hit, edit and confirmed post");
+  await p.reload();
+  await p.locator("[data-ready]").waitFor();
+  await p.waitForTimeout(800);
+  await p.mouse.click(268, 412);
+  assert.equal(await p.locator("blockquote").textContent(), message);
+  assert.equal(await p.locator("#write").isHidden(), true);
+  await p.locator("#beside").click();
+  assert.equal(await p.locator("#colors").isVisible(), true);
+  await p.getByRole("button", { name: /보라/ }).click();
+  await p.locator("#text").fill("옆 리본 시험");
+  await p.locator("#review").click();
+  await p.locator("#save").click();
+  await p.locator("dialog").waitFor({ state: "hidden" });
+  const all = await (
+    await p.request.get(url + "/api/ribbons?from=-2&to=2")
+  ).json();
+  assert.equal(all.ribbons.length, 2);
+  assert.ok(all.ribbons.find((r) => r.color === "#ac83d3" && r.slot >= 32));
+  await p.keyboard.press("]");
+  await p.keyboard.press("Enter");
+  assert.ok(await p.locator("dialog").isVisible());
+  await p.keyboard.press("Escape");
+  await p.close();
+  console.log("revisit and adjacent purple ribbon, keyboard walk");
+  const m = await visit(390, 844, true);
+  await shot(m, "mobile");
+  await m.touchscreen.tap(160, 117);
+  await m.locator("#new").tap();
+  await m.locator("#custom").evaluate((el) => {
+    el.value = "#78d8ac";
+    el.dispatchEvent(new Event("input"));
+  });
+  await m.locator("#text").fill("시험 ".repeat(30));
+  assert.ok((await m.locator("#error").textContent()).includes("80"));
+  await m.locator("#text").fill("다른 색 시험");
+  await shot(m, "custom-test");
+  await m.locator("#review").tap();
+  await m.locator("#save").tap();
+  await m.locator("dialog").waitFor({ state: "hidden" });
+  const updated = await (
+    await m.request.get(url + "/api/ribbons?from=-2&to=2")
+  ).json();
+  assert.equal(updated.ribbons.length, 3);
+  assert.ok(updated.ribbons.find((r) => r.color === "#78d8ac"));
+  await m.goto(url + "/development/");
+  assert.equal(await m.locator("h1").count(), 1);
+  assert.ok(await m.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await shot(m, "journal");
+  assert.deepEqual(errors, []);
+  console.log(
+    "mobile touch, custom color, length and journal; no WebGL errors",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}
