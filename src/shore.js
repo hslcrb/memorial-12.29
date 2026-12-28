@@ -46,13 +46,15 @@ function flutter(material, u, cloth) {
         float grazing=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.);
         vec3 silkLight=normalize(mat3(viewMatrix)*vec3(.51,.32,-.8));
         vec3 eye=normalize(vViewPosition);
-        float sheen=pow(abs(dot(normal,normalize(silkLight+eye))),10.);
-        float wrap=max(0.,dot(normal,-silkLight));
+        float sheen=pow(abs(dot(normal,normalize(silkLight+eye))),22.);
+        float fringe=abs(dot(normal,eye));
+        sheen+=.21*pow(max(0.,sin(fringe*14.+weave.x*4.2)),6.);
+        float wrap=pow(max(0.,dot(normal,-silkLight)),3.);
         float occlusion=weave.y>.085?smoothstep(.09,.23,weave.y):.38;
         float thread=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-        outgoingLight*=vec3(.63,.78,.95)*(.76+.24*occlusion);
-        outgoingLight+=diffuseColor.rgb*(.38*wrap+.09);
-        outgoingLight+=vec3(.95,.95,1.)*(.22*sheen+.14*grazing)*(.78+.44*thread);
+        outgoingLight*=vec3(.43,.60,.77)*(.55+.45*occlusion);
+        outgoingLight+=diffuseColor.rgb*(.52*wrap+.032);
+        outgoingLight+=vec3(.95,.95,1.)*(.35*sheen+.065*grazing)*(.78+.44*thread);
         outgoingLight*=.95+.10*thread;
         #include <opaque_fragment>
       `,

@@ -263,6 +263,16 @@ export async function makeWeather(scene, air, camera) {
   );
   u.noiseField = { value: makeNoise() };
   u.mist = { value: new T.Color() };
+  // Use a low-resolution plate for the broad reflection in brushed metal.
+  const envCanvas = document.createElement("canvas");
+  envCanvas.width = 512;
+  envCanvas.height = 256;
+  envCanvas.getContext("2d").drawImage(u.evening.value.image, 0, 0, 512, 256);
+  const environment = new T.CanvasTexture(envCanvas);
+  environment.mapping = T.EquirectangularReflectionMapping;
+  environment.colorSpace = T.SRGBColorSpace;
+  scene.environment = environment;
+  scene.environmentIntensity = 0.64;
   const sky = air.getObjectByName("Sky"),
     ocean = air.getObjectByName("Ocean");
   sky.material = new T.ShaderMaterial({
@@ -282,15 +292,17 @@ export async function makeWeather(scene, air, camera) {
     fragmentShader: skyCode + oceanCode,
   });
   const drops = precipitation(scene, u);
-  const sun = new T.DirectionalLight(0xffdeb3, 2.3);
-  const fill = new T.HemisphereLight(0xfff6f3, 0xe2c5b2, 1.8);
+  const sun = new T.DirectionalLight(0xffc68e, 2.3);
+  const fill = new T.HemisphereLight(0xddeaff, 0xad8773, 1.8);
   scene.add(sky, ocean, sun, sun.target, fill);
   scene.fog = new T.FogExp2(0xffdebf, 0.037);
   const haze = [0xdac9c1, 0xe9d5db, 0xc4e4f6, 0xd7e0e9, 0x81919e].map(
     (c) => new T.Color(c),
   );
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  const res = innerWidth < 650 ? 1024 : 2048;
+  sun.shadow.mapSize.set(res, res);
+  sun.shadow.radius = 1.25;
   Object.assign(sun.shadow.camera, {
     left: -8,
     right: 8,
@@ -299,9 +311,10 @@ export async function makeWeather(scene, air, camera) {
     near: 0.1,
     far: 35,
   });
-  sun.shadow.normalBias = 0.009;
+  sun.shadow.normalBias = 0.003;
   sun.shadow.bias = -0.00022;
   sun.shadow.camera.updateProjectionMatrix();
+  const sunTint = new T.Color(0xfff6ed);
   let springState = { bend: 0.78, speed: 0 },
     lastTime = 0;
   return {
@@ -331,10 +344,16 @@ export async function makeWeather(scene, air, camera) {
       scene.fog.color.copy(haze[start]).lerp(haze[end], mix);
       u.mist.value.copy(scene.fog.color).convertLinearToSRGB();
       scene.fog.density = 0.042 + snow * 0.029 + storm * 0.041;
-      sun.position.set(camera.position.x + 6, 6.3, -10);
+      sun.position.set(
+        camera.position.x + 4.7,
+        3.5 + u.clearDay.value * 6,
+        -10,
+      );
       sun.target.position.set(camera.position.x, 0, 0);
-      sun.intensity = 2.28 + u.clearDay.value * 0.2 - 2.02 * (storm + snow);
-      fill.intensity = 1.85 - 0.65 * storm + 0.33 * snow;
+      sun.intensity = 5.3 - u.clearDay.value * 2.3 - 5.0 * (storm + snow);
+      sun.color.set(0xffc68e).lerp(sunTint, u.clearDay.value);
+      scene.environmentIntensity = 0.55 - 0.39 * storm;
+      fill.intensity = 1.48 - 0.5 * storm + 0.58 * snow;
     },
   };
 }
