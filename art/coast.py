@@ -48,7 +48,9 @@ class Mesh:
 
     def point(self, p, color, uv=None):
         x, y, z = p
-        self.verts.append((x, -z, y))
+        # Sub-millimetre grid suppresses insignificant low bits in the web asset.
+        grid = 65536 if self.name in ('Wire','Frame') else 16384
+        self.verts.append(tuple(round(v*grid)/grid for v in (x, -z, y)))
         self.colors.append((*color, 1))
         if uv is not None:
             self.uv.append(uv)
@@ -298,10 +300,10 @@ def mineral_texture(mesh, zinc=False):
                 dist = (nx+i-x+centers[a,b,0])**2 + (ny+j-y+centers[a,b,1])**2
                 large = np.where(dist < best, cells[a,b], large)
                 best = np.minimum(best, dist)
-        grain += .111*large + .044*noise(7) + .035*noise(34)
+        grain += .061*large + .024*noise(7) + .024*noise(34)
         oxide = np.clip(noise(9) + .53*noise(40) - 1.54, 0, 1)
-        tint = .023 - oxide * .20
-        grain -= oxide*.18
+        tint = .022 - oxide * .127
+        grain -= oxide*.105
     else:
         for freq, contrast in ((6, .035), (17, .04), (39, .036), (105, .04), (227, .06)):
             grain += noise(freq) * contrast
@@ -341,7 +343,59 @@ def earth_tint(x, z):
     return mix(sand, grass_tone, grass) * shade
 
 
+def contact_shade(data, mesh):
+    """Bake contact between vegetation, stones and soil into a second UV set."""
+    import numpy as np
+    width, height = 640, 1024
+    ao = np.ones((height,width), dtype='f')
+    density = width / 6
+
+    def dab(x, z, a, b, strength):
+        # The horizontal wrap also paints shadows across the seam.
+        px, py = (x+3)*density, (z+1.4)*density
+        rx, ry = a*density, b*density
+        xx = np.arange(int(px-2*rx), int(px+2*rx)+1)
+        yy = np.arange(max(0,int(py-2*ry)), min(height,int(py+2*ry)+1))
+        weight = ((xx+.5-px)/rx)**2 + ((yy[:,None]+.5-py)/ry)**2
+        window = yy[:,None], xx % width
+        ao[window] = np.minimum(ao[window], 1 - strength*np.exp(-1.2*weight))
+
+    for x, z, a, b, strength in mesh.contacts:
+        dab(x, z, a, b, strength)
+    for x in (-3,0):
+        dab(x, -.045, .22, .22, .81)
+    # Faint toe and heel depressions survive in two short strips of compacted sand.
+    rng = Random(91)
+    for x0,z0,n in ((-2.43,1.77,4),(1.03,1.31,3)):
+        for j in range(n):
+            foot = (-1)**j
+            x, z = x0+.58*j+rng.uniform(-.07,.07), z0+.09*foot-.044*j
+            dab(x, z, .102, .055, rng.uniform(.11,.28))
+            dab(x-.13, z-.027*foot, .053, .045, rng.uniform(.09,.21))
+    channel = data.uv_layers.new(name='Contact')
+    for loop in data.loops:
+        x, y, z = data.vertices[loop.vertex_index].co
+        channel.data[loop.index].uv = ((x+3)/6, max(.004, (1.4-y)/9.6))
+    data.uv_layers.active_index = 0
+    tree = mesh.mat.node_tree
+    uv = tree.nodes.new('ShaderNodeUVMap')
+    uv.uv_map = channel.name
+    uv.location = (-1010,-1020)
+    shade = tree.nodes.new('ShaderNodeTexImage')
+    shade.location = (-760,-1020)
+    rgba = np.stack((ao,ao,ao,np.ones_like(ao)), axis=2)
+    shade.image = tile_image('Verge · ambient occlusion', rgba, True)
+    tree.links.new(uv.outputs[0], shade.inputs['Vector'])
+    output = tree.nodes.new('ShaderNodeGroup')
+    output.location = (-335,-1020)
+    output.node_tree = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+    output.node_tree.interface.new_socket(name='Occlusion', in_out='INPUT',
+                                          socket_type='NodeSocketFloat')
+    tree.links.new(shade.outputs['Color'], output.inputs['Occlusion'])
+
+
 def ground():
+    from mathutils.bvhtree import BVHTree
     mesh = Mesh('Ground', 'Shore · sand & shell', .94)
     gravel_material(mesh)
     # Rows progress from the submerged foot of the cliff to the dune crest.
@@ -373,10 +427,16 @@ def ground():
                 mesh.tri(prev[i-1], row[i-1], row[i])
                 mesh.tri(prev[i-1], row[i], prev[i])
         prev = row
+    surface = BVHTree.FromPolygons(mesh.verts, mesh.tris, all_triangles=True)
+    def height(x,z):
+        point = surface.ray_cast(Vector(((x+3)%6-3,-z,4)),Vector((0,0,-1)))[0]
+        return point.z if point else land(x,z)
+    mesh.height = height
+    mesh.contacts = []
     return mesh
 
 
-def stones():
+def stones(bank):
     mesh = Mesh('Rocks', 'Shale & cast concrete', .88)
     mineral_texture(mesh)
     rng = Random(101)
@@ -385,6 +445,8 @@ def stones():
     chalk = [rgb(s) for s in ('b9ae98', 'b2a690', 'f3e6c7', '918579')]
 
     def crag(x, y, z, w, h, d, color, n=6, detail=True):
+        if z > -1.2:
+            bank.contacts.append((x,z,w*1.5,d*1.5,.81))
         theta = r(0, tau)
         bend_x, bend_z = r(-.33, .33), r(-.2, .2)
         pts = []
@@ -440,7 +502,7 @@ def stones():
         x, z = r(-3,3), r(-.89,5.32)
         path = .48 < z < 3.67
         w = r(.008,.036) if path else r(.029,.147)
-        crag(x,land(x,z)-.004,z,w,w*r(.36,.87),w*r(.46,1),
+        crag(x,bank.height(x,z)-.063*w,z,w,w*r(.36,.87),w*r(.46,1),
              pick(pick((shale,chalk))), n=5, detail=False)
     return mesh
 
@@ -462,7 +524,7 @@ def weathered_normals(data, footing_faces):
     data.normals_split_custom_set(normals)
 
 
-def meadow():
+def meadow(bank):
     """Late winter Miscanthus, bent leaves and opening silver panicles."""
     grass = Mesh('Grass', 'Straw · winter growth', .86, double=True)
     reeds = Mesh('Reeds', 'Miscanthus · seed heads', .76, double=True)
@@ -470,7 +532,7 @@ def meadow():
     r, pick = rng.uniform, rng.choice
     gold = [rgb(s) for s in ('977444', 'a3975c', 'b69659', 'ae935e', '847e4e', '917345')]
     straw = [rgb(s) for s in ('c4a05b', 'caa86f', 'b79556', 'd1af72', 'bf9459')]
-    silver = [rgb(s) for s in ('f2dfbd', 'f0d6a5', 'fff1cd', 'eac989')]
+    silver = [rgb(s) for s in ('fff0d8', 'f8dfa3', 'fff5e2', 'ebcb91', 'f4e0bc')]
     for m in (grass, reeds):
         m.bend = []
 
@@ -492,14 +554,16 @@ def meadow():
 
     def tuft(origin, height, blades):
         palette = pick(gold)
+        radius = .085+.2*height
+        bank.contacts.append((origin.x, origin.z, radius, radius*.79, .62))
         for blade in range(blades):
             a = r(0, tau)
             tilt = SIDE*cos(a) + FRONT*sin(a)
             across = FRONT*cos(a) - SIDE*sin(a)
             base = origin + tilt * height * r(0,.27)
-            base.y = land(base.x,base.z) - .05
+            base.y = bank.height(base.x,base.z) - .032
             h = height*r(.52,1.29)
-            w = min(.032,h*r(.045,.096)) + .002
+            w = min(.024,h*r(.035,.082)) + .0018
             lean = r(.18,.91)
             gust = r(.16,.46)
             color = mix(palette, pick(straw), r(.04,.87)) * r(.66, 1.16)
@@ -512,76 +576,95 @@ def meadow():
                 del parts[1]
             sheet(grass, parts, across, 0, min(.62,height))
 
-    def plume(origin, height):
-        h = r(.68,1.25) * height
-        wind = SIDE*r(.16,.44) + FRONT*r(-.23,.21)
-        base = origin + SIDE*r(-.052,.052)
-        stem_color = pick(straw)
+    def plume(base, h):
+        # A gently arced culm, with leaves swept past the centre of the clump.
+        wind = SIDE*r(.055,.24) + FRONT*r(-.15,.17)
+        stem = pick(straw)
         def axis(t):
-            return base + (UP*t + wind*t*t)*h
-        def side_vector(a):
+            return base + h * (UP*t + wind*t*t)
+        def side(a):
             return FRONT*cos(a) + SIDE*sin(a)
-        # Each three-segment culm tapers beneath the fan of seed-bearing branches.
-        axis_width = .0064 + h*.0031
-        centers = [(axis(t), axis_width*(1-t*.61), stem_color*lum, t)
-                   for t, lum in ((0,.33),(.37,.82),(.69,1.12),(1,1.28))]
-        sheet(reeds, centers, side_vector(r(.7,2.1)), 0, h)
+        centers = [(axis(t), (.008+h*.002)*(1-t*.63), stem*lum, t)
+                   for t, lum in ((0,.23),(.36,.78),(.64,1.15),(.85,1.3),(1,1.48))]
+        sheet(reeds, centers, side(r(.22,1.46)), 0, h)
         for i in range(3):
-            angle = r(.8,2.1) + pi*i
-            start = r(.06,.19) + i*.146
-            length = h*r(.31,.61)*(1-start*.7)
-            tilt = side_vector(angle)*r(.59,.98) + SIDE*.23
+            angle = r(.43,2.35) + pi*i
+            start = r(.075,.18) + i*.163
+            length = h*r(.31,.53)*(1-start*.45)
+            tilt = side(angle)*r(.46,.93) + SIDE*.32
             parts = []
-            for t, w, lum in ((0,.56,.67),(.34,1,.97),(.71,.52,1.08),(1,0,1.39)):
-                leaf = axis(start)+length*(tilt*t + UP*(t-.91*t*t))
-                parts.append((leaf,.029*w,stem_color*lum,t))
-            sheet(reeds, parts, side_vector(angle+1.13), start*h, start*h+length*.92)
-        # Individual side branches splay around the axis, then trail downwind.
+            for t, w, lum in ((0,.5,.7),(.35,1,1.03),(.67,.55,1.31),(1,0,1.5)):
+                leaf = axis(start)+length*(tilt*t + UP*(t-t*t))
+                parts.append((leaf,.022*w,stem*lum,t))
+            sheet(reeds, parts, side(angle+1.1), start*h, start*h+length*.88)
+        # Silk-bright side branches curl out from the rachis. Their pale tips
+        # split into fine trailing awns, giving a soft outline from either side.
         pale = pick(silver)
-        reach = h*r(.18,.28)
-        for j in range(16):
-            azimuth = j * 2.4 + r(-.24,.24)
-            k = j/16
-            start = .862 + k*.14
+        reach = r(.16,.235) * h**.55
+        sweep = SIDE*r(.37,.69) + FRONT*r(-.15,.24)
+        for j in range(22):
+            a = j * 2.4 + r(-.23,.23)
+            k = j/22
+            start = 1 - (.19 - k*.19) / max(.85,h)
             root = axis(start)
-            length = reach * r(.63,1.1)
-            wing = side_vector(azimuth) * (.55 - k*.46)
-            spine = UP*(.9-k*.26) + 2*wind
-            width = r(.008,.021)
-            silk = pale*r(.74, 1.03)
+            length = reach * r(.59,.97)
+            wing = side(a) * (.39 - k*.25)
+            spine = UP*(.99-k*.28) + 2*wind
+            width = r(.009,.019) * (.91 + .14*k)
+            silk = pale*r(.84,1.23)
             parts = []
-            for t, w, c in ((0,.23,stem_color),(.35,1,silk*.86),(.72,.66,silk),(1,0,silk*1.2)):
-                branch = spine*t + wing*t + SIDE*t*t*.3 - UP*t*t*(.45-k*.23)
+            for t, w, c in ((0,.21,stem*1.08),(.43,1,silk),(1,0,silk*1.26)):
+                branch = (spine + wing)*t + (sweep - .31*UP)*t*t
                 parts.append((root + length*branch, width*w, c, t))
-            sheet(reeds, parts, side_vector(azimuth+1.4), start*h, start*h+length)
+            sheet(reeds, parts, side(a+1.4), start*h, start*h+length)
+            if j % 2 == 0:
+                tip = parts[-1][0] + length*(wing*.27 + sweep*.32 + UP*.17)
+                sheet(reeds, [(parts[1][0],width*.39,silk,.43),(tip,0,pale*1.3,1)],
+                      side(a+.22), start*h, start*h+length*1.23)
 
-    # Keep the path walkable, and the water visible between clusters.
-    for count, z0, z1, low, high, stems, tall in (
-        (63, -1.05, -.31, .16, .48, 22, .75),
-        (48, .13, .45, .12, .31, 6, .55),
-        (106, 3.83, 7.91, .39, .98, 42, 1.03),
+    # Bent stems rise in small families. The tallest sprays are on the seaward
+    # side. The path has sparser, shorter ones below the hanging ribbons.
+    stands = [
+        (-2.52,.37,.61,4), (-1.72,.29,.83,5), (-.79,.42,.71,3),
+        (.38,.23,.62,3), (1.17,.36,.67,4), (1.93,.445,.88,7), (2.52,.28,.59,2),
+        (-2.77,-.54,1.21,5), (-1.83,-.82,1.38,5), (-.62,-.62,.96,5),
+        (.41,-.56,1.08,5), (1.27,-.78,1.22,4), (2.11,-.53,1.41,6),
+        (2.8,-.83,.98,3),
+    ]
+    for j in range(11):
+        stands.append((r(-3,3), r(3.86,5.31), r(.78,1.42), rng.randint(3,5)))
+    for j in range(5):
+        stands.append((r(-3,3),r(5.4,7.8),r(.71,1.07),rng.randint(2,3)))
+    for x,z,h,n in stands:
+        tuft(Vector((x,0,z)),h*.64,14)
+        for j in range(n):
+            px, pz = x+r(-.15,.15),z+r(-.077,.077)
+            base = Vector((px,bank.height(px,pz)-.035,pz))
+            plume(base,h*r(.76,1.17))
+
+    for count, z0, z1, low, high in (
+        (55, -1.05, -.25, .21, .54),
+        (44, .13, .45, .16, .42),
+        (81, 3.76, 7.96, .47, .99),
     ):
         for i in range(count):
             x, z = r(-3,3), r(z0,z1)
             u = x * tau / 6
             patch = .5+.26*sin(3*u+z)+.24*cos(5*u-z*2.7)
             height = mix(low, high, patch) * r(.69,1.13)
-            base = Vector((x,land(x,z)-.042,z))
-            tuft(base, height, rng.randint(8,15))
-            if i < stems:
-                plume(base, tall * (.63+.45*patch))
+            tuft(Vector((x,0,z)), height, rng.randint(8,15))
     # Short, single-triangle shoots fill gaps under the longer leaves.
-    for i in range(334):
-        z = r(3.97,7.97) if i < 249 else r(-1.0,-.19)
+    for i in range(279):
+        z = r(3.97,7.97) if i < 196 else r(-1.0,-.19)
         x = r(-3,3)
-        height = r(.18,.51) if i < 249 else r(.09,.31)
+        height = r(.18,.51) if i < 196 else r(.09,.31)
         clump = Vector((x,0,z))
         for j in range(10):
             a = r(0,tau)
             side = FRONT*cos(a) - SIDE*sin(a)
             offset = SIDE*cos(a) + FRONT*sin(a)
             base = clump + offset*r(0,.15)
-            base.y = land(base.x,base.z) - .052
+            base.y = bank.height(base.x,base.z) - .032
             tip = base + (UP*r(.72,1.41) + offset*r(.11,.72) + SIDE*.4)*height
             sheet(grass, [(base,r(.012,.029),pick(gold)*.35,0),
                           (tip,0,pick(straw)*1.21,1)], side, 0, height)
@@ -591,24 +674,27 @@ def meadow():
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version = 0
-    meshes = (weave(), fence(), ground(), stones(), *meadow())
+    bank = ground()
+    meshes = (weave(), fence(), bank, stones(bank), *meadow(bank))
     for m in meshes:
         obj = m.finish()
         data = obj.data
         if hasattr(m, 'bend'):
             assert len(m.bend) == len(m.verts)
             weight = data.attributes.new('_bend', 'FLOAT', 'POINT')
-            weight.data.foreach_set('value', m.bend)
+            weight.data.foreach_set('value', [round(v*4096)/4096 for v in m.bend])
         if m.name == 'Frame':
             layer = data.uv_layers.new(name='Hot-dip zinc')
             for poly in data.polygons:
                 axis = max(range(3), key=lambda i: abs(poly.normal[i]))
                 for i in poly.loop_indices:
                     x, y, z = data.vertices[data.loops[i].vertex_index].co
-                    layer.data[i].uv = ((y,z),(x,z),(x,y))[axis][0]*3.5, ((y,z),(x,z),(x,y))[axis][1]*3.5
+                    u, v = ((y,z),(x,z),(x,y))[axis]
+                    layer.data[i].uv = 3.74*u + 1.46*v, 3.74*v - 1.46*u
         if m.name == 'Rocks':
             weathered_normals(data, m.footing_faces)
         if m.name == 'Ground':
+            contact_shade(data,m)
             # Equal normals on both copies of a tile boundary prevent a light seam.
             normals = [v.normal.copy() for v in data.vertices]
             for i in range(0, len(normals), COLUMNS + 1):
@@ -620,7 +706,7 @@ def build():
             data.normals_split_custom_set_from_vertices(normals)
         assert min(p.area for p in data.polygons) > 1e-10, m.name
     total = sum(len(m.tris) for m in meshes)
-    assert total <= 55_000
+    assert total <= 63_000
     # Opening the .blend shows a visitor-side view of the painted meshes.
     for area in bpy.context.screen.areas:
         if area.type == 'VIEW_3D':
