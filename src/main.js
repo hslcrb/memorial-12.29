@@ -68,6 +68,7 @@ async function start() {
     season = 0;
   let lastSection,
     dirty = true;
+  const loaded = new Set();
   async function reload() {
     const s = segmentAt(camera.position.x);
     const r = await fetch("/api/ribbons?from=" + (s - 8) + "&to=" + (s + 8), {
@@ -79,6 +80,9 @@ async function start() {
       if (!messages.has(key(entry))) changed = true;
       messages.set(key(entry), entry);
     }
+    for (let i = s - 8; i <= s + 8; i++) loaded.add(i);
+    for (const i of loaded)
+      if (Math.abs(i - segmentAt(camera.position.x)) > 14) loaded.delete(i);
     if (changed) {
       shore.refresh();
       dirty = true;
@@ -132,10 +136,15 @@ async function start() {
     onChange: (a) => {
       dirty = true;
       selected = a;
+      if (Math.abs(a.x - camera.position.x) > 2.7) {
+        camera.position.x = a.x;
+        camera.position.z = 1.32;
+      }
       shore.refresh();
       focus(a);
     },
     reload,
+    loaded,
     notify,
   });
   $("sheet").addEventListener("close", () => {

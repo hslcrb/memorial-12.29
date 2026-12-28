@@ -7,7 +7,14 @@ const colors = [
   ["#58ac79", "초록 · 7ㆍ15 오송 지하차도 참사"],
   ["#f69449", "주황 · 스텔라데이지호 침몰 참사"],
 ];
-export function makeSheet({ messages, nearest, onChange, reload, notify }) {
+export function makeSheet({
+  messages,
+  nearest,
+  onChange,
+  reload,
+  loaded,
+  notify,
+}) {
   const dialog = $("sheet"),
     input = $("text");
   let place,
@@ -65,6 +72,12 @@ export function makeSheet({ messages, nearest, onChange, reload, notify }) {
         $("error").textContent =
           "가까운 자리가 가득 찼습니다. 조금 더 걸어가 주세요.";
       else notify("조금 더 걸어가 빈자리를 찾아 주세요.");
+      return;
+    }
+    if (!loaded.has(point.segment)) {
+      const text = "이곳의 글을 확인 중입니다. 잠시 후 다시 선택해 주세요.";
+      if (dialog.open) $("error").textContent = text;
+      else notify(text);
       return;
     }
     place = point;
