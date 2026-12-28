@@ -160,3 +160,63 @@ test('잘못된 JSON과 UTF-8, 다른 콘텐츠 유형 및 2 KiB 초과 스트�
   assert.equal((await raw(stream)).status, 413);
   assert.equal((await raw(JSON.stringify(ribbon) + ' '.repeat(2048 - encoded.length))).status, 201);
 });
+
+test('정적 파일은 ASSETS에 넘기고 리본 API에서는 조회와 등록만 받는다', async (t) => {
+  const { request, post, env } = setup(t);
+  env.ASSETS = { fetch: (req) => new Response(new URL(req.url).pathname) };
+  const asset = await worker.fetch(new Request('https://memorial.example/coast.glb'), env);
+  assert.equal(await asset.text(), '/coast.glb');
+  for (const method of ['PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+    const response = await request('', { method });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('Allow'), 'GET, POST');
+  }
+  for (const headers of [
+    { Origin: 'https://other.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site' },
+  ]) {
+    assert.equal((await post(ribbon, headers)).status, 403);
+    assert.equal((await request('?from=0&to=0', { headers })).status, 403);
+  }
+  const response = await post(ribbon, { Origin: new URL(endpoint).origin, 'Sec-Fetch-Site': 'same-origin' });
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+});
+
+test('등록 요청에만 Cloudflare 주소를 사용해 횟수를 제한하고 거절된 글을 저장하지 않는다', async (t) => {
+  const { env, post, request } = setup(t);
+  const calls = [];
+  env.WRITE_LIMITER = {
+    async limit(options) {
+      calls.push(options);
+      return { success: calls.length > 1 };
+    },
+  };
+  const headers = { 'CF-Connecting-IP': '192.0.2.10', 'X-Forwarded-For': '192.0.2.11' };
+  const denied = await post(ribbon, headers);
+  assert.equal(denied.status, 429);
+  assert.deepEqual(await denied.json(), { error: 'rate_limited' });
+  assert.deepEqual(await (await request('?from=-2&to=-2')).json(), { ribbons: [] });
+  const allowed = await post(ribbon, headers);
+  assert.equal(allowed.status, 201);
+  assert.deepEqual(await allowed.json(), { ribbon });
+  assert.deepEqual(calls, [{ key: '192.0.2.10' }, { key: '192.0.2.10' }]);
+});
+
+test('저장소나 횟수 제한 서비스가 실패하면 상세 정보 없이 503으로 응답한다', async (t) => {
+  const { env, post, request } = setup(t);
+  const fail = () => { throw new Error('private SQL 192.0.2.10 ' + ribbon.message); };
+  env.WRITE_LIMITER = { limit: fail };
+  const failedLimit = await post(ribbon);
+  delete env.WRITE_LIMITER;
+  env.DB = { prepare: fail };
+  const read = () => request('?from=0&to=0');
+  const failedRead = await read();
+  const failedWrite = await post(ribbon);
+  const failure = async () => ({ success: false, error: 'private data' });
+  env.DB = { prepare: () => ({ bind: () => ({ run: failure, all: failure }) }) };
+  for (const response of [failedLimit, failedRead, failedWrite, await read(), await post(ribbon)]) {
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'unavailable' });
+  }
+});
