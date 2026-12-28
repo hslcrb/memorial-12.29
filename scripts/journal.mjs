@@ -57,6 +57,7 @@ function writePage(file, route) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${renderer.title} · 12ㆍ29여객기참사 추모 공간 개발기</title>
+  <link rel="icon" href="/development/ribbon-base.svg">
   <link rel="canonical" href="https://memorial1229.kr${route}">
   <link rel="stylesheet" href="/development/journal.css">
 </head>
