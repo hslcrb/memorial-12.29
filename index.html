@@ -27,8 +27,8 @@
       <p id="guide" class="sr">
         화면을 끌어서 둘러보고 방향키로 걷습니다. 리본을 눌러 읽거나 쓰고, 빈
         철망을 눌러 리본을 답니다. Enter로 가까운 리본을 선택하고 N으로 새로
-        답니다. 여는 대괄호와 닫는 대괄호 키로 앞뒤 리본을 살펴봅니다. H로 이용
-        안내를 엽니다.
+        답니다. 여는 대괄호와 닫는 대괄호 키로 앞뒤 리본을 살펴봅니다. Shift와
+        대괄호를 함께 누르면 글이 있는 리본만 읽습니다. H로 이용 안내를 엽니다.
       </p>
       <button id="help" class="sr">이용 안내</button>
       <output id="status" aria-live="polite"></output>
@@ -52,12 +52,13 @@
           걸을 수 있습니다.
         </p>
         <p>
-          리본을 누르면 글을 읽거나 쓸 수 있습니다. 빈 철망을 누르면 새 리본을
-          맬 수 있습니다.
+          이 길은 혼자 걷습니다. 리본에 남긴 글은 누구나 읽을 수 있습니다.
+          리본을 눌러 글을 적거나 빈 철망에 새 리본을 매세요.
         </p>
         <div class="actions">
-          <button id="near">가까운 리본</button
-          ><button class="ok" id="new">새 리본 달기</button>
+          <button id="written">글 읽기</button>
+          <button id="near">가까운 리본</button>
+          <button class="ok" id="new">새 리본 달기</button>
         </div>
         <details>
           <summary>날씨와 움직임</summary>

@@ -86,33 +86,45 @@ async function start() {
         notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800);
     },
   });
-  function nearest(add, relative) {
+  function nearest(add, relative, writtenOnly = false) {
     const x =
       relative?.x ?? camera.position.x + Math.sin(yaw) * camera.position.z;
     if (add) return closestFree(shore.spots(), messages, x, 1.22);
     const d = (a) => Math.hypot(a.x - x, a.y - 1.19);
+    return ribbons(writtenOnly).sort((a, b) => d(a) - d(b))[0];
+  }
+  function ribbons(writtenOnly) {
     return shore
       .spots()
-      .filter((a) => a.tied || messages.has(key(a)))
-      .sort((a, b) => d(a) - d(b))[0];
+      .filter((a) => (!writtenOnly && a.tied) || messages.has(key(a)));
   }
   let selected;
-  function stepAlongFence(direction) {
-    const list = shore
-      .spots()
-      .filter((a) => a.tied || messages.has(key(a)))
-      .sort((a, b) => a.x - b.x || a.y - b.y);
+  function stepAlongFence(direction, writtenOnly = false) {
+    const list = ribbons(writtenOnly).sort((a, b) => a.x - b.x || a.y - b.y);
+    if (!list.length) {
+      const text = shared.loaded.has(segmentAt(camera.position.x))
+        ? "가까운 리본에는 아직 글이 없습니다."
+        : "이곳의 글을 확인하고 있습니다. 잠시 후 다시 선택해 주세요.";
+      if (sheet.active()) $("error").textContent = text;
+      else notify(text);
+      return;
+    }
     const index = list.findIndex((a) => selected && key(a) === key(selected));
-    selected = (index >= 0 && list[index + direction]) || nearest(false);
-    const point = selected;
-    camera.position.x = point.x;
+    if (index >= 0)
+      selected = list[(index + direction + list.length) % list.length];
+    else selected = nearest(false, null, writtenOnly);
+    camera.position.x = selected.x;
     camera.position.z = 1.25;
-    focus(point);
+    focus(selected);
     destination = null;
-    notify(
-      messages.get(key(point))?.message || "빈 하늘색 리본 · Enter로 글 남기기",
-    );
+    if (writtenOnly) sheet.open(selected);
+    else
+      notify(
+        messages.get(key(selected))?.message ||
+          "빈 하늘색 리본 · Enter로 글 남기기",
+      );
   }
+  $("written").onclick = () => stepAlongFence(1, true);
   function focus(a) {
     yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
     pitch = -Math.atan2(
@@ -250,7 +262,14 @@ async function start() {
     const k = e.key.toLowerCase();
     hint.hidden = true;
     if (k === "h" || k === "?") sheet.help();
-    if (k === "[" || k === "]") stepAlongFence(k === "[" ? -1 : 1);
+    if (k === "[" || k === "]" || k === "{" || k === "}") {
+      e.preventDefault();
+      if (!e.repeat || !e.shiftKey)
+        stepAlongFence(
+          k === "[" || k === "{" ? -1 : 1,
+          e.shiftKey || k === "{" || k === "}",
+        );
+    }
     if (k === "enter") {
       e.preventDefault();
       sheet.open(selected || nearest(false));
