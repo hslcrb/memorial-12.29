@@ -55,6 +55,23 @@ async function start() {
       await loader.parseAsync(await new Response(stream).arrayBuffer(), "/")
     ).scene;
   }
+  // Use model download time for the first read. A slow shader compilation
+  // should not consume the network timeout of an already completed response.
+  let shore;
+  let dirty = true;
+  const shared = sharedRibbons({
+    messages,
+    active: () => !document.hidden,
+    refresh() {
+      shore?.refresh();
+      dirty = true;
+    },
+    failed() {
+      if (!$("sheet").open)
+        notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800);
+    },
+  });
+  shared.move(segmentAt(camera.position.x));
   const [coast, air] = await Promise.all(["coast", "air"].map(model));
   const pen = new FontFace("Pen", "url(/pen.woff2)");
   try {
@@ -63,7 +80,7 @@ async function start() {
     console.warn("손글씨 글꼴이 없어 기본 글꼴을 씁니다.");
   }
   const weather = await makeWeather(scene, air, camera);
-  const shore = makeShore(scene, coast, air, weather.u, messages);
+  shore = makeShore(scene, coast, air, weather.u, messages);
   const raycast = new T.Raycaster();
   const keys = new Set();
   let yaw = camera.aspect < 0.9 ? 0.79 : 0.915,
@@ -73,19 +90,6 @@ async function start() {
     previous = 0,
     time = 0,
     season = 0;
-  let dirty = true;
-  const shared = sharedRibbons({
-    messages,
-    active: () => !document.hidden,
-    refresh() {
-      shore.refresh();
-      dirty = true;
-    },
-    failed() {
-      if (!$("sheet").open)
-        notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800);
-    },
-  });
   function nearest(add, relative, writtenOnly = false) {
     const x =
       relative?.x ?? camera.position.x + Math.sin(yaw) * camera.position.z;
@@ -378,7 +382,6 @@ async function start() {
   setInterval(shared.poll, 10000);
   document.addEventListener("visibilitychange", shared.poll);
   addEventListener("online", shared.poll);
-  shared.move(segmentAt(camera.position.x));
   requestAnimationFrame(frame);
 }
 start().catch((error) => {

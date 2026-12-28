@@ -186,6 +186,7 @@ export function folded(material, texture, u) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.spines = { value: texture };
     shader.uniforms.rain = u.rain;
+    shader.uniforms.snow = u.snow;
     shader.vertexShader =
       transform +
       shader.vertexShader
@@ -210,7 +211,7 @@ export function folded(material, texture, u) {
         "#include <uv_vertex>\nweave=uv;",
       );
     shader.fragmentShader =
-      "varying vec2 weave;\nuniform float rain;\n" +
+      "varying vec2 weave;\nuniform float rain,snow;\n" +
       shader.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -233,6 +234,7 @@ export function folded(material, texture, u) {
         vec3 backlight=mat3(viewMatrix)*normalize(vec3(-.47,-.33,1.));
         float passThrough=max(0.,dot(normal,backlight));
         float woven=pow(max(0.,dot(normal,normalize(view+backlight))),27.);
+        float directSun=1.-.84*rain-.65*snow;
         float light=1.;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           DirectionalLightShadow shade=directionalLightShadows[0];
@@ -240,9 +242,10 @@ export function folded(material, texture, u) {
             shade.shadowIntensity,shade.shadowBias,shade.shadowRadius,vDirectionalShadowCoord[0]);
         #endif
         float skyward=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
-        float rim=(.4+.6*light)*(.19*woven+.13*grazing);
+        light=mix(.6,light,directSun);
+        float rim=(.4+.6*light)*directSun*(.19*woven+.13*grazing);
         outgoingLight*=vec3(.55,.71,.85)*(.85+.28*skyward);
-        outgoingLight+=diffuseColor.rgb*(.23+.37*passThrough*passThrough)*(.62+.38*light);
+        outgoingLight+=diffuseColor.rgb*(.23+.37*passThrough*passThrough)*(.30+.70*directSun)*(.62+.38*light);
         outgoingLight*=.77+.23*light;
         outgoingLight+=vec3(.95,.91,.85)*rim;
         #include <opaque_fragment>
