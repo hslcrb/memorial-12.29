@@ -12,7 +12,7 @@ function flutter(material, u, cloth) {
     Object.assign(shader.uniforms, u);
     shader.vertexShader =
       windCode +
-      (cloth ? "varying vec2 weave;" : "attribute float _bend;") +
+      (cloth ? "varying vec2 weave;\n" : "attribute float _bend;\n") +
       shader.vertexShader;
     const offset = cloth
       ? `
@@ -38,7 +38,7 @@ function flutter(material, u, cloth) {
         offset,
     );
     if (cloth) {
-      shader.fragmentShader = "varying vec2 weave;" + shader.fragmentShader;
+      shader.fragmentShader = "varying vec2 weave;\n" + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
