@@ -28,13 +28,16 @@ async function visit(width, height, touch = false) {
     reducedMotion: "reduce",
   });
   page.setDefaultTimeout(45000);
-  page.on("pageerror", e=>console.log("Page error", e.message)); page.on("response", r=>{if(r.url().includes("api/ribbons"))console.log(r.request().method(),r.status())})
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (m) => {
     if (m.type() === "error" && !m.text().includes("409"))
       errors.push(m.location().url + " " + m.text());
   });
+  const loaded = page.waitForResponse(
+    (r) => r.url().includes("/api/ribbons?") && r.ok(),
+  );
   await page.goto(url);
+  await loaded;
   await page.locator("[data-ready]").waitFor();
   await page.waitForTimeout(850);
   return page;
@@ -47,6 +50,9 @@ try {
       postFailures.push(r.status());
   });
   await shot(p, "coast");
+  await p.mouse.click(456, 347);
+  assert.equal(await p.locator("#title").textContent(), "새 리본 달기");
+  await p.keyboard.press("Escape");
   for (const [k, name] of [
     ["2", "dawn"],
     ["3", "clear"],
@@ -73,7 +79,11 @@ try {
   await p.locator("dialog").waitFor({ state: "hidden" });
   await shot(p, "written-test");
   console.log("pointer hit, edit and confirmed post");
+  const reloaded = p.waitForResponse(
+    (r) => r.url().includes("/api/ribbons?") && r.ok(),
+  );
   await p.reload();
+  await reloaded;
   await p.locator("[data-ready]").waitFor();
   await p.waitForTimeout(800);
   await p.mouse.click(272, 435);
@@ -111,7 +121,6 @@ try {
     { times: 1 },
   );
   await p.locator("#save").click();
-  await p.waitForTimeout(400); console.log("on conflict", await p.locator("#error").textContent(),postFailures);
   await p.locator("#error").filter({ hasText: "먼저 글이" }).waitFor();
   assert.equal(await p.locator("#text").inputValue(), "경합 시험");
   assert.deepEqual(postFailures, [409]);
