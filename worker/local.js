@@ -17,6 +17,11 @@ function openStore(filename) {
       sqlite.exec(readFileSync(migration, "utf8"));
       sqlite.exec("PRAGMA user_version = 1");
     }
+    if (sqlite.prepare("PRAGMA user_version").get().user_version === 1) {
+      const extra = new URL("../migrations/0002_extra.sql", import.meta.url);
+      sqlite.exec(readFileSync(extra, "utf8"));
+      sqlite.exec("PRAGMA user_version = 2");
+    }
     sqlite.exec("COMMIT");
   } catch (error) {
     sqlite.close();
