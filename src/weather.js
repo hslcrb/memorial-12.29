@@ -9,6 +9,17 @@ export function climateAt(time) {
   return { start, end: (start + 1) % 5, mix: a * a * (3 - 2 * a) };
 }
 
+// Damped spring under wind load. Substep long frames to keep the update stable.
+export function spring({ bend, speed }, load, dt) {
+  const steps = Math.max(1, Math.ceil(dt * 120));
+  const h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    speed += h * (44 * (load - bend) - 8.7 * speed);
+    bend += speed * h;
+  }
+  return { bend, speed };
+}
+
 // We develop the sky plates in Blender. Composite in display space, then
 // use linear light in the standard materials on the beach.
 const skyCode = `
@@ -28,7 +39,7 @@ vec3 atmosphere(vec3 ray) {
   c=mix(c,c*vec3(.8,.85,1.04)+vec3(.155,.075,.075)*exp(-abs(alt-.1)*3.),dawn);
   st.y+=.016;
   st.x+=sin(clockTime*.006)*.032;
-  if (clearDay>.001) c=mix(c,texture2D(blue,st).rgb*vec3(.96,1.03,1.09),clearDay);
+  if (clearDay>.001) c=mix(c,texture2D(blue,st).rgb*vec3(.74,.97,1.23),clearDay);
   if (rain+snow>.001){
     vec3 grey=texture2D(cloud,st).rgb;
     c=mix(c,grey*vec3(.89,.98,1.06)+snow*.18-rain*.18,rain+snow);
@@ -116,7 +127,7 @@ function makeNoise() {
 function precipitation(scene, u) {
   const g = new T.BufferGeometry(),
     locations = [];
-  for (let i = 0; i < 4800; i++)
+  for (let i = 0; i < 7200; i++)
     locations.push(Math.random(), Math.random(), Math.random());
   g.setAttribute("position", new T.Float32BufferAttribute(locations, 3));
   const drops = new T.Points(
@@ -222,6 +233,8 @@ export async function makeWeather(scene, air, camera) {
   sun.shadow.normalBias = 0.009;
   sun.shadow.bias = -0.00022;
   sun.shadow.camera.updateProjectionMatrix();
+  let springState = { bend: 0.78, speed: 0 },
+    lastTime = 0;
   return {
     u,
     update(time, season) {
@@ -233,11 +246,14 @@ export async function makeWeather(scene, air, camera) {
         snow = u.snow.value;
       u.sun.value = innerWidth / innerHeight < 0.9 ? 0.67 : 0.42;
       u.clockTime.value = time;
-      u.wind.value =
+      const load =
         0.78 +
         0.18 * Math.sin(0.81 * time) +
         0.07 * Math.sin(1.8 * time) +
         storm * 0.53;
+      springState = spring(springState, load, Math.min(0.1, time - lastTime));
+      u.wind.value = springState.bend;
+      lastTime = time;
       ocean.position.x = camera.position.x;
       sky.position.copy(camera.position);
       drops.visible = storm + snow > 0.001;

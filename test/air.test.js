@@ -32,3 +32,20 @@ test("Blender export contains both ribbon UV and wind weights", () => {
     }
   }
 });
+
+test("wind bends with inertia, settles, and stays stable across frame rates", async () => {
+  const { spring } = await import("../src/weather.js");
+  const simulate = (rate) => {
+    let state = { bend: 0, speed: 0 };
+    for (let i = 0; i < rate * 3; i++) {
+      const prior = state;
+      state = spring(state, 1, 1 / rate);
+      assert.ok(state.bend >= 0 && state.bend < 1.25);
+      if (!i) assert.ok(state.bend < 0.5);
+      if (i === rate * 3 - 1) assert.ok(Math.abs(prior.speed) < 0.002);
+    }
+    return state.bend;
+  };
+  for (const rate of [10, 30, 60, 120])
+    assert.ok(Math.abs(simulate(rate) - 1) < 0.001);
+});
