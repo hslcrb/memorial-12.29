@@ -28,10 +28,11 @@ async function visit(width, height, touch = false) {
     reducedMotion: "reduce",
   });
   page.setDefaultTimeout(45000);
+  page.on("pageerror", e=>console.log("Page error", e.message)); page.on("response", r=>{if(r.url().includes("api/ribbons"))console.log(r.request().method(),r.status())})
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (m) => {
     if (m.type() === "error" && !m.text().includes("409"))
-      errors.push(m.text());
+      errors.push(m.location().url + " " + m.text());
   });
   await page.goto(url);
   await page.locator("[data-ready]").waitFor();
@@ -40,6 +41,11 @@ async function visit(width, height, touch = false) {
 }
 try {
   const p = await visit(1180, 740);
+  const postFailures = [];
+  p.on("response", (r) => {
+    if (r.request().method() === "POST" && !r.ok())
+      postFailures.push(r.status());
+  });
   await shot(p, "coast");
   for (const [k, name] of [
     ["2", "dawn"],
@@ -89,6 +95,26 @@ try {
   await p.keyboard.press("Enter");
   assert.ok(await p.locator("dialog").isVisible());
   await p.keyboard.press("Escape");
+  await p.keyboard.press("n");
+  await p.locator("#text").fill("경합 시험");
+  await p.locator("#review").click();
+  await p.route(
+    "**/api/ribbons",
+    async (route) => {
+      const r = route.request();
+      const first = await p.request.post(r.url(), {
+        data: { ...r.postDataJSON(), message: "먼저 저장한 시험 글" },
+      });
+      assert.equal(first.status(), 201);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await p.locator("#save").click();
+  await p.waitForTimeout(400); console.log("on conflict", await p.locator("#error").textContent(),postFailures);
+  await p.locator("#error").filter({ hasText: "먼저 글이" }).waitFor();
+  assert.equal(await p.locator("#text").inputValue(), "경합 시험");
+  assert.deepEqual(postFailures, [409]);
   await p.close();
   console.log("revisit and adjacent purple ribbon, keyboard walk");
   const m = await visit(390, 844, true);
@@ -109,7 +135,7 @@ try {
   const updated = await (
     await m.request.get(url + "/api/ribbons?from=-2&to=2")
   ).json();
-  assert.equal(updated.ribbons.length, 3);
+  assert.equal(updated.ribbons.length, 4);
   assert.ok(updated.ribbons.find((r) => r.color === "#78d8ac"));
   await m.goto(url + "/development/");
   assert.equal(await m.locator("h1").count(), 1);
