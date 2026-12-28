@@ -21,7 +21,7 @@ function notify(text, ms = 3200) {
 async function start() {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(60, 1, 0.035, 750);
-  camera.position.set(0.34, 1.63, 1.32);
+  camera.position.set(0.34, 1.63, 1.44);
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -66,8 +66,8 @@ async function start() {
   const shore = makeShore(scene, coast, air, weather.u, messages);
   const raycast = new T.Raycaster();
   const keys = new Set();
-  let yaw = camera.aspect < 0.9 ? 0.79 : 0.98,
-    pitch = -0.145,
+  let yaw = camera.aspect < 0.9 ? 0.79 : 0.915,
+    pitch = -0.225,
     walk = 0,
     destination = null,
     previous = 0,
@@ -172,7 +172,13 @@ async function start() {
   canvas.onpointerdown = (e) => {
     selected = null;
     canvas.setPointerCapture(e.pointerId);
-    contacts.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: false });
+    // Capture the actual fold under the fingertip before the next gust.
+    contacts.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      moved: false,
+      tie: shore.pick(ray(e.clientX, e.clientY), e.shiftKey),
+    });
     if (contacts.size > 1) for (const p of contacts.values()) p.moved = true;
     clearTimeout(hold);
     hint.hidden = true;
@@ -226,7 +232,7 @@ async function start() {
     canvas.onpointercancel(e);
     if (!p || p.moved) return;
     const line = ray(e.clientX, e.clientY);
-    const a = shore.pick(line, e.shiftKey);
+    const a = p.tie;
     if (a) {
       sheet.open(a);
       return;
@@ -372,6 +378,7 @@ async function start() {
   setInterval(shared.poll, 10000);
   document.addEventListener("visibilitychange", shared.poll);
   addEventListener("online", shared.poll);
+  shared.move(segmentAt(camera.position.x));
   requestAnimationFrame(frame);
 }
 start().catch((error) => {
