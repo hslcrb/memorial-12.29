@@ -13,6 +13,7 @@ export function climateAt(time) {
 // use linear light in the standard materials on the beach.
 const skyCode = `
 uniform sampler2D evening, blue, cloud;
+uniform vec3 mist;
 uniform float clearDay,dawn,rain,snow,clockTime,sun;
 const float PI=3.14159265;
 vec3 atmosphere(vec3 ray) {
@@ -32,7 +33,9 @@ vec3 atmosphere(vec3 ray) {
     vec3 grey=texture2D(cloud,st).rgb;
     c=mix(c,grey*vec3(.89,.98,1.06)+snow*.18-rain*.18,rain+snow);
   }
-  return c;
+  float inland=smoothstep(-.25,-.018,ray.z);
+  float horizon=1.-smoothstep(.009,.13,abs(ray.y));
+  return mix(c,mist,inland*horizon);
 }
 `;
 const oceanCode = `
@@ -169,6 +172,7 @@ export async function makeWeather(scene, air, camera) {
     }),
   );
   u.noiseField = { value: makeNoise() };
+  u.mist = { value: new T.Color() };
   const sky = air.getObjectByName("Sky"),
     ocean = air.getObjectByName("Ocean");
   sky.material = new T.ShaderMaterial({
@@ -238,6 +242,7 @@ export async function makeWeather(scene, air, camera) {
       sky.position.copy(camera.position);
       drops.visible = storm + snow > 0.001;
       scene.fog.color.copy(haze[start]).lerp(haze[end], mix);
+      u.mist.value.copy(scene.fog.color).convertLinearToSRGB();
       scene.fog.density = 0.042 + snow * 0.029 + storm * 0.041;
       sun.position.set(camera.position.x + 6, 6.3, -10);
       sun.target.position.set(camera.position.x, 0, 0);
