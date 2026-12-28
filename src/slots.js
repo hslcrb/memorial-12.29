@@ -1,3 +1,4 @@
+export const CAPACITY = 192;
 export const SKY = "#83cdf2";
 export const segmentAt = (x) => Math.floor((x + 3) / 6);
 export const key = (a) => a.segment + ":" + a.slot;
@@ -41,6 +42,38 @@ export function anchors(segment) {
       x: segment * 6 + (col * 3) / 46,
       y: 0.09 + row * 0.08,
       length: Math.min(0.33 + 0.08 * row, 0.56 + random() * 0.48),
+      twist: random() - 0.5,
+      seed: random(),
+    });
+  }
+  // Preserve the first 96 draws, including retries. Rank the remaining real
+  // crossings without replacement, favouring small groups at shoulder level.
+  const pockets = Array.from({ length: 9 }, () => ({
+    x: random() * 90 - 45,
+    y: 8 + random() * 8,
+    spread: 2 + random() * 4,
+  }));
+  const pool = [];
+  for (let row = 5; row <= 16; row++) {
+    for (let col = -46 + (row % 2); col < 46; col += 2) {
+      if (!col || col === -46 || occupied.has(col + "," + row)) continue;
+      let weight = 0.05 + 0.47 * ((row - 5) / 11) ** 2;
+      for (const p of pockets) {
+        const r = ((col - p.x) / p.spread) ** 2 + ((row - p.y) / 1.65) ** 2;
+        weight += 3.2 / (1 + r * r);
+      }
+      pool.push({ col, row, rank: -Math.log(1 - random()) / weight });
+    }
+  }
+  pool.sort((a, b) => a.rank - b.rank);
+  for (const { col, row } of pool.slice(0, CAPACITY - points.length)) {
+    points.push({
+      segment,
+      slot: points.length,
+      tied: true,
+      x: segment * 6 + (col * 3) / 46,
+      y: 0.09 + row * 0.08,
+      length: 0.56 + random() * 0.48,
       twist: random() - 0.5,
       seed: random(),
     });

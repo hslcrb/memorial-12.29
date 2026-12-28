@@ -44,8 +44,12 @@ test("selecting bare fence skips tied ribbons, including new ones", () => {
 
 test("first release address fixture keeps all 96 positions in each sample", () => {
   const baseline = [-101, -2, 0, 3, 99].flatMap((segment) =>
-    anchors(segment).slice(0, 96).map((a) => [a.slot, a.x, a.y, a.tied])
+    anchors(segment)
+      .slice(0, 96)
+      .map((a) => [a.slot, a.x, a.y, a.tied]),
   );
-  assert.equal(createHash("sha256").update(JSON.stringify(baseline)).digest("hex"),
-    "2bcc4233fdd7ec58707298ea321b1eafa16db5368249efde5abe570ce0ae43fe");
+  assert.equal(
+    createHash("sha256").update(JSON.stringify(baseline)).digest("hex"),
+    "2bcc4233fdd7ec58707298ea321b1eafa16db5368249efde5abe570ce0ae43fe",
+  );
 });
