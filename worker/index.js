@@ -1,3 +1,7 @@
+const MAX_BYTES = 2048;
+const SKY_BLUE = '#83cdf2';
+const LINK = /(?:[a-z][a-z0-9+.-]*:\/\/|https?:|www\.|(?:[\p{L}\p{N}-]+\.)+(?:[a-z]{2,}\b|한국))/iu;
+
 function json(body, status = 200) {
   return Response.json(body, {
     status,
@@ -5,15 +9,74 @@ function json(body, status = 200) {
   });
 }
 
+function validSegment(value) {
+  return Number.isInteger(value) && Math.abs(value) <= 1_000_000;
+}
+
+function readSegment(params, name) {
+  const values = params.getAll(name);
+  return values.length === 1 && /^-?\d+$/.test(values[0]) ? Number(values[0]) : NaN;
+}
+
 async function list(params, db) {
+  const from = readSegment(params, 'from');
+  const to = readSegment(params, 'to');
+  if (!validSegment(from) || !validSegment(to) || to < from || to - from >= 21) {
+    return json({ error: 'invalid_range' }, 400);
+  }
   const { results } = await db.prepare(
     'SELECT segment, slot, color, message FROM ribbons WHERE segment BETWEEN ? AND ? ORDER BY segment, slot'
-  ).bind(Number(params.get('from')), Number(params.get('to'))).all();
+  ).bind(from, to).all();
   return json({ ribbons: results });
 }
 
+function validMessage(message) {
+  return [...message].length <= 80
+    && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{M}\u2800]/u.test(message)
+    && !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200b\ufeff]/u.test(message)
+    && !LINK.test(message.normalize('NFKC'));
+}
+
+async function readBytes(body) {
+  // Content-Length may be absent. Enforce the cap while consuming the stream too.
+  const buffer = new Uint8Array(MAX_BYTES);
+  let size = 0;
+  const reader = body.getReader();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return buffer.subarray(0, size);
+    if (size + value.length > MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    buffer.set(value, size);
+    size += value.length;
+  }
+}
+
 async function write(request, db) {
-  const { segment, slot, color, message } = await request.json();
+  const type = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json') return json({ error: 'unsupported_media_type' }, 415);
+  if (Number(request.headers.get('Content-Length')) > MAX_BYTES) return json({ error: 'too_large' }, 413);
+  if (!request.body) return json({ error: 'invalid_json' }, 400);
+  let input;
+  try {
+    const bytes = await readBytes(request.body);
+    if (!bytes) return json({ error: 'too_large' }, 413);
+    input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return json({ error: 'invalid_json' }, 400);
+  }
+
+  const { segment, slot } = input ?? {};
+  const color = typeof input?.color === 'string' ? input.color.toLowerCase() : '';
+  if (!validSegment(segment) || !Number.isInteger(slot) || slot < 0 || slot > 47
+    || !/^#[0-9a-f]{6}$/.test(color) || (slot < 32 && color !== SKY_BLUE)) {
+    return json({ error: 'invalid_ribbon' }, 400);
+  }
+  const message = typeof input.message === 'string' ? input.message.trim() : '';
+  if (!validMessage(message)) return json({ error: 'invalid_message' }, 400);
+
   // A single statement reserves the slot. The migration ignores occupied keys atomically.
   const result = await db.prepare(
     'INSERT INTO ribbons (segment, slot, color, message) VALUES (?, ?, ?, ?)'
