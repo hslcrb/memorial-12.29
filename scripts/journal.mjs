@@ -92,3 +92,4 @@ copyFileSync('ribbon-base.svg', output + '/ribbon-base.svg');
 if (existsSync('docs/images')) cpSync('docs/images', output + '/images', { recursive: true });
 
 copyFileSync("LICENSES/three.txt", "dist/three-license.txt")
+copyFileSync("LICENSES/NanumPenScript.txt", "dist/pen-license.txt")

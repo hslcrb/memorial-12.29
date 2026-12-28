@@ -6,3 +6,4 @@
 - 외부 환경광 자료는 [자산 설명](art/README.md)에 원본을 표시했다. Poly Haven의 원본은 CC0이다. [명칭과 색의 근거](docs/sources.md)에 연결한 기사와 사진은 각 권리자에게 귀속된다. 해당 보도 사진은 장면에 포함하지 않았다.
 - 리본에 방문자가 남긴 글은 공개 소스 및 위 라이선스의 대상에서 제외한다. 운영 데이터와 개인의 글은 저장소에 넣지 않는다. 개발기 화면의 예시 글은 로컬 테스트에서만 사용했다.
 - 배포물에 포함되는 Three.js와 부속 로더는 MIT 라이선스다. [라이선스 전문](LICENSES/three.txt)을 함께 제공한다. 개발 의존성은 각각 해당 프로젝트의 라이선스를 따른다.
+- 추모 글에 쓰는 [나눔손글씨 펜](https://github.com/google/fonts/tree/main/ofl/nanumpenscript)은 NHN Corporation의 [SIL Open Font License 1.1](LICENSES/NanumPenScript.txt)을 따른다. 글리프를 유지하고 배포 형식만 WOFF2로 압축했다. 운영에서는 글꼴도 같은 도메인에서 받는다.
