@@ -2,11 +2,15 @@ const MAX_BYTES = 2048;
 const SKY_BLUE = '#83cdf2';
 const LINK = /(?:[a-z][a-z0-9+.-]*:\/\/|https?:|www\.|(?:[\p{L}\p{N}-]+\.)+(?:[a-z]{2,}\b|한국))/iu;
 
-function json(body, status = 200) {
+function json(body, status = 200, headers = {}) {
   return Response.json(body, {
     status,
-    headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+    headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
   });
+}
+
+function unavailable() {
+  return json({ error: 'unavailable' }, 503);
 }
 
 function validSegment(value) {
@@ -24,9 +28,10 @@ async function list(params, db) {
   if (!validSegment(from) || !validSegment(to) || to < from || to - from >= 21) {
     return json({ error: 'invalid_range' }, 400);
   }
-  const { results } = await db.prepare(
+  const { success, results } = await db.prepare(
     'SELECT segment, slot, color, message FROM ribbons WHERE segment BETWEEN ? AND ? ORDER BY segment, slot'
   ).bind(from, to).all();
+  if (success === false || !Array.isArray(results)) return unavailable();
   return json({ ribbons: results });
 }
 
@@ -54,7 +59,12 @@ async function readBytes(body) {
   }
 }
 
-async function write(request, db) {
+async function write(request, db, limiter) {
+  if (limiter) {
+    const key = request.headers.get('CF-Connecting-IP') || 'unknown';
+    const { success } = await limiter.limit({ key });
+    if (!success) return json({ error: 'rate_limited' }, 429);
+  }
   const type = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') return json({ error: 'unsupported_media_type' }, 415);
   if (Number(request.headers.get('Content-Length')) > MAX_BYTES) return json({ error: 'too_large' }, 413);
@@ -81,7 +91,9 @@ async function write(request, db) {
   const result = await db.prepare(
     'INSERT INTO ribbons (segment, slot, color, message) VALUES (?, ?, ?, ?)'
   ).bind(segment, slot, color, message).run();
+  if (result.success === false) return unavailable();
   if (result.meta.changes === 0) return json({ error: 'occupied' }, 409);
+  if (result.meta.changes !== 1) return unavailable();
   return json({ ribbon: { segment, slot, color, message } }, 201);
 }
 
@@ -89,12 +101,17 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname !== '/api/ribbons') return env.ASSETS.fetch(request);
+    const origin = request.headers.get('Origin');
+    const site = request.headers.get('Sec-Fetch-Site');
+    if ((origin !== null && origin !== url.origin) || (site && site !== 'same-origin' && site !== 'none')) {
+      return json({ error: 'forbidden' }, 403);
+    }
     try {
       if (request.method === 'GET') return await list(url.searchParams, env.DB);
-      if (request.method === 'POST') return await write(request, env.DB);
-      return json({ error: 'method_not_allowed' }, 405);
+      if (request.method === 'POST') return await write(request, env.DB, env.WRITE_LIMITER);
+      return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, POST' });
     } catch {
-      return json({ error: 'unavailable' }, 503);
+      return unavailable();
     }
   },
 };
