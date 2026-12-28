@@ -213,6 +213,10 @@ form button.ok,
 #beside {
   width: 100%;
 }
+#info .actions button {
+  font-size: 14px;
+  padding: 8px 4px;
+}
 button.color {
   min-height: 0;
 }

@@ -12,6 +12,7 @@ function setup(t) {
   t.after(() => sqlite.close());
   sqlite.exec(readFileSync(new URL('../migrations/0001_ribbons.sql', import.meta.url), 'utf8'));
 
+  sqlite.exec(readFileSync(new URL('../migrations/0002_extra.sql', import.meta.url), 'utf8'));
   // Exercise the migration and the Worker's actual SQL behind the D1 methods it uses.
   const DB = {
     prepare(sql) {
@@ -99,7 +100,7 @@ test('기존 리본은 하늘색만, 새 리본은 여섯 자리 색상값을 �
   for (const invalid of [
     null, {}, [], { ...ribbon, segment: '-2' }, { ...ribbon, segment: -1000001 },
     { ...ribbon, segment: 1000001 }, { ...ribbon, segment: 0.1 }, { ...ribbon, slot: null },
-    { ...ribbon, slot: '0' }, { ...ribbon, slot: -1 }, { ...ribbon, slot: 96 }, { ...ribbon, slot: 48, color: "#ffffff" },
+    { ...ribbon, slot: '0' }, { ...ribbon, slot: -1 }, { ...ribbon, slot: 192 }, { ...ribbon, slot: 96, color: "#ffffff" }, { ...ribbon, slot: 48, color: "#ffffff" },
     { ...ribbon, slot: 0.5 }, { ...ribbon, slot: 31, color: '#ffffff' },
     { ...ribbon, slot: 32, color: 'white' }, { ...ribbon, slot: 32, color: '#fff' },
     { ...ribbon, slot: 32, color: '#00000z' }, { ...ribbon, color: ['#83cdf2'] },
@@ -220,4 +221,18 @@ test('저장소나 횟수 제한 서비스가 실패하면 상세 정보 없이 
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { error: 'unavailable' });
   }
+});
+
+test('96번 이후에도 원래 리본과 같은 글 보존 규칙을 적용하고 한 목록으로 읽는다', async (t) => {
+  const { request, post, sqlite } = setup(t);
+  const first = { ...ribbon, slot: 96 };
+  const last = { ...ribbon, slot: 191 };
+  for (const item of [last, ribbon, first]) assert.equal((await post(item)).status, 201);
+  assert.equal((await post({ ...last, message: '교체' })).status, 409);
+  assert.throws(() => sqlite.exec("UPDATE extra SET message = '수정'"), /append-only/);
+  assert.throws(() => sqlite.exec('DELETE FROM extra'), /append-only/);
+  sqlite.exec("INSERT OR REPLACE INTO extra VALUES (-2, 96, '#83cdf2', '교체')");
+  assert.throws(() => sqlite.exec("INSERT INTO extra VALUES (-2, 95, '#83cdf2', '중복')"), /CHECK/);
+  assert.throws(() => sqlite.exec("INSERT INTO extra VALUES (-2, 97, '#ffffff', '색')"), /CHECK/);
+  assert.deepEqual((await (await request('?from=-2&to=0')).json()).ribbons, [ribbon, first, last]);
 });

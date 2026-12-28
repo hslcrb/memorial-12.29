@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { anchors, closestFree, key, segmentAt } from "../src/slots.js";
@@ -10,12 +11,12 @@ test("the same place has the same name from both directions", () => {
     anchors(1).map((a) => a.y),
   );
 });
-test("96 distinct wire crossings per section, 80 with cloth and 16 spare", () => {
+test("192 distinct wire crossings per section, 176 with cloth and 16 spare", () => {
   for (let s = -10; s <= 10; s++) {
     const list = anchors(s);
-    assert.equal(new Set(list.map(key)).size, 96);
-    assert.equal(new Set(list.map((a) => a.x + " " + a.y)).size, 96);
-    assert.equal(list.filter((a) => a.tied).length, 80);
+    assert.equal(new Set(list.map(key)).size, 192);
+    assert.equal(new Set(list.map((a) => a.x + " " + a.y)).size, 192);
+    assert.equal(list.filter((a) => a.tied).length, 176);
     for (const a of list) {
       assert.equal(segmentAt(a.x), s);
       const j = Math.round((a.y - 0.09) / 0.08);
@@ -39,4 +40,16 @@ test("selecting bare fence skips tied ribbons, including new ones", () => {
     taken.set(key(p), true);
   }
   assert.equal(closestFree(a, taken, 0, 1), undefined);
+});
+
+test("first release address fixture keeps all 96 positions in each sample", () => {
+  const baseline = [-101, -2, 0, 3, 99].flatMap((segment) =>
+    anchors(segment)
+      .slice(0, 96)
+      .map((a) => [a.slot, a.x, a.y, a.tied]),
+  );
+  assert.equal(
+    createHash("sha256").update(JSON.stringify(baseline)).digest("hex"),
+    "2bcc4233fdd7ec58707298ea321b1eafa16db5368249efde5abe570ce0ae43fe",
+  );
 });

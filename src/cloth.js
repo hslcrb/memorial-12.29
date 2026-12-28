@@ -1,0 +1,256 @@
+import * as T from "three";
+import { CAPACITY } from "./slots.js";
+
+// Blender exports two ribbons of quads and a compressed knot per shape.
+// Keep the bent cross-sections, split off only their centre paths for motion.
+export const ROWS = 1 + 25 + 19;
+const WIDTH = ROWS * 2;
+const clamp = T.MathUtils.clamp;
+const { sin, cos } = Math;
+export const styleOf = (a) => Math.floor(a.seed * 16);
+
+export function cutPattern(geometry) {
+  const { position, uv } = geometry.attributes;
+  const row = new T.BufferAttribute(new Float32Array(position.count), 1);
+  const center = [new T.Vector3()];
+  for (let i = 0; i < position.count; i++) {
+    const v = uv.getY(i);
+    const n =
+      v > 0.09
+        ? 1 + Math.round((24 * (v - 0.1)) / 0.9)
+        : v > 0.015
+          ? 26 + Math.round((18 * (v - 0.02)) / 0.06)
+          : 0;
+    row.setX(i, n);
+    if (n && Math.abs(uv.getX(i) - 0.5) < 0.001)
+      center[n] = new T.Vector3().fromBufferAttribute(position, i);
+  }
+  const steps = [];
+  for (let j = 0; j < ROWS; j++) {
+    if (!center[j]) throw Error("Missing cloth row " + j);
+    steps.push(
+      center[j].clone().sub(center[j === 26 ? 0 : Math.max(0, j - 1)]),
+    );
+  }
+  for (let i = 0; i < position.count; i++) {
+    const c = center[row.getX(i)];
+    position.setXYZ(
+      i,
+      position.getX(i) - c.x,
+      position.getY(i) - c.y,
+      position.getZ(i) - c.z,
+    );
+  }
+  geometry.setAttribute("seam", row);
+  return { geometry, steps, center };
+}
+
+export function makeTie(a, patterns) {
+  const phase = 2 * Math.PI * a.seed;
+  const x = a.x - 6 * a.segment;
+  // Match the few millimetres of sag in the zinc strands in art/coast.py.
+  const u = (x * Math.PI) / 3,
+    sag = sin(2 * u) ** 2;
+  const root = new T.Vector3(
+    x + 0.0016 * sin(9 * u + a.y * 10) * sag,
+    a.y + 0.0013 * sin(13 * u + a.y * 4) - 0.007 * sag,
+    0.002 * sin(11 * u + a.y * 14) + 0.012 * sin(3 * u + a.y * 2) * sag,
+  );
+  const pattern = patterns[styleOf(a)];
+  const side = sin(24.7 * phase + 8 * a.twist);
+  const width = 0.87 + 0.25 * (a.twist + 0.5);
+  const long = Math.min(
+    (a.y - 0.083) / 0.68,
+    0.62 + a.length * 0.53 + 0.14 * side,
+  );
+  const short = Math.min(
+    (a.y - 0.08) / 0.52,
+    0.57 + 0.69 * (0.5 + 0.5 * cos(phase * 17 - a.twist * 29)),
+  );
+  const exposure = clamp(0.44 + 0.8 * (a.y - 0.58) + 0.31 * side, 0.22, 1.55);
+  return {
+    a,
+    pattern,
+    root,
+    phase,
+    width,
+    long,
+    short,
+    exposure,
+    tilt: a.twist * 0.79 + 0.115 * side,
+    yaw: 0.46 * sin(phase * 7) - a.twist * 0.44,
+    row: (((a.segment % 3) + 3) % 3) * CAPACITY + a.slot,
+  };
+}
+
+const rot = new T.Quaternion(),
+  angles = new T.Euler(0, 0, 0, "XZY");
+const offset = new T.Vector3(),
+  head = new T.Vector3();
+function put(data, index, size) {
+  head.toArray(data, index);
+  data[index + 3] = size;
+  rot.toArray(data, index + 4);
+}
+
+// Rotate each small link, then integrate from the knot. A gust cannot stretch a
+// tail by pulling the tip away from the wire. Both ends feel the same weather,
+// with a different delay, twist, lift and amount of shelter for each.
+export function bend(tie, time, wind, data) {
+  const {
+    a,
+    phase,
+    width,
+    tilt,
+    yaw,
+    exposure,
+    pattern: { steps },
+  } = tie;
+  const index = tie.row * WIDTH * 4;
+  const gust =
+    sin(time * 2.75 - a.x * 2.1 - 0.62 * a.y) +
+    0.42 * sin(time * 1.45 - a.x * 0.81);
+  const pressure = wind * exposure * (0.52 + 0.32 * gust);
+  rot.setFromEuler(angles.set(0, yaw, tilt));
+  head.set(0, 0, 0);
+  put(data, index, width);
+  for (let side = 0; side <= 1; side++) {
+    const start = side ? 26 : 1,
+      count = side ? 18 : 24;
+    const scale = side ? tie.short : tie.long;
+    const p = phase * 13 + side * 4.7;
+    const opening = side ? -0.16 : 0.11;
+    const drive = pressure * (0.82 + 0.43 * sin(p + tilt));
+    const beat = time * (4.1 + 1.3 * cos(p)) + p;
+    const crease = sin(phase * 23 + side * 2.7) * 1.12;
+    head.set(0, 0, 0);
+    for (let j = 0; j <= count; j++) {
+      const k = start + j,
+        t = j / count;
+      const freedom = t * (2 - t);
+      const ripple = sin(beat - t * (7 + 3.2 * scale));
+      const flag = sin(time * (8.7 + 1.8 * scale) - 15.2 * t + p);
+      // The first row rotates with the knot. The last few cm are free to flick.
+      const flex = wind * (0.22 * ripple + 0.13 * t * flag);
+      const lean =
+        tilt + freedom * (opening + drive * (0.92 + 0.34 * t) + flex);
+      const lift =
+        freedom * (0.056 + 0.39 * drive + wind * 0.22 * cos(beat - 8 * t));
+      const roll =
+        yaw +
+        freedom * (crease + 0.39 * wind * ripple + 0.52 * t * wind * flag);
+      rot.setFromEuler(angles.set(-lift, roll, lean));
+      offset
+        .copy(steps[k])
+        .multiplyScalar(j === 0 ? width : scale)
+        .applyQuaternion(rot);
+      // Keep the centre line on the walking side where the cloth meets the mesh.
+      if (head.z + offset.z < 0.013) {
+        const z = 0.013 - head.z;
+        const flat = Math.hypot(offset.x, offset.y);
+        const remaining = Math.sqrt(Math.max(0, offset.lengthSq() - z * z));
+        if (flat > 0) offset.multiplyScalar(remaining / flat);
+        offset.z = z;
+      }
+      head.add(offset);
+      put(data, index + k * 8, width);
+    }
+  }
+}
+
+export function loom() {
+  const data = new Float32Array(WIDTH * 4 * 3 * CAPACITY);
+  const texture = new T.DataTexture(
+    data,
+    WIDTH,
+    CAPACITY * 3,
+    T.RGBAFormat,
+    T.FloatType,
+  );
+  return { data, texture };
+}
+
+const transform = `
+attribute float seam;
+attribute vec4 peg;
+uniform highp sampler2D spines;
+vec3 turn(vec4 q,vec3 v){
+  return v+2.*cross(q.xyz, cross(q.xyz,v)+q.w*v);
+}
+vec4 frameAt(int n){return texelFetch(spines,ivec2(2*int(seam)+n,int(peg.w)),0);}
+`;
+
+// Identical cross sections drive the colour and shadow passes.
+export function folded(material, texture, u) {
+  material.customProgramCacheKey = () => "cloth-frame-v2";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.spines = { value: texture };
+    shader.uniforms.rain = u.rain;
+    shader.uniforms.snow = u.snow;
+    shader.vertexShader =
+      transform +
+      shader.vertexShader
+        .replace(
+          "#include <beginnormal_vertex>",
+          `
+        #include <beginnormal_vertex>
+        objectNormal=turn(frameAt(1),objectNormal);
+      `,
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `
+        vec4 pivot=frameAt(0);
+        vec3 transformed=peg.xyz+pivot.xyz+turn(frameAt(1),position*pivot.w);
+      `,
+        );
+    shader.vertexShader =
+      "varying vec2 weave;\n" +
+      shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        "#include <uv_vertex>\nweave=uv;",
+      );
+    shader.fragmentShader =
+      "varying vec2 weave;\nuniform float rain,snow;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
+        #include <color_fragment>
+        float border=min(weave.x,1.-weave.x);
+        float band=1.-smoothstep(.008,.036,border);
+        float s=weave.y>.09?(weave.y-.1)/.9:(weave.y-.02)/.06;
+        float line=s*1460.;
+        float rib=cos(line)*.056*(1.-smoothstep(.7,3.,fwidth(line)));
+        float valley=.76+.24*smoothstep(-.05,.16,s);
+        diffuseColor.rgb*=valley*(1.+rib-.16*band-.13*rain);
+      `,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
+        vec3 view=normalize(vViewPosition);
+        float grazing=pow(1.-clamp(abs(dot(normal,view)),0.,1.),3.);
+        vec3 backlight=mat3(viewMatrix)*normalize(vec3(-.47,-.33,1.));
+        float passThrough=max(0.,dot(normal,backlight));
+        float woven=pow(max(0.,dot(normal,normalize(view+backlight))),27.);
+        float directSun=1.-.84*rain-.65*snow;
+        float light=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow shade=directionalLightShadows[0];
+          light=getShadow(directionalShadowMap[0],shade.shadowMapSize,
+            shade.shadowIntensity,shade.shadowBias,shade.shadowRadius,vDirectionalShadowCoord[0]);
+        #endif
+        float skyward=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
+        light=mix(.6,light,directSun);
+        float rim=(.4+.6*light)*directSun*(.19*woven+.13*grazing);
+        outgoingLight*=vec3(.55,.71,.85)*(.85+.28*skyward);
+        outgoingLight+=diffuseColor.rgb*(.23+.37*passThrough*passThrough)*(.30+.70*directSun)*(.62+.38*light);
+        outgoingLight*=.77+.23*light;
+        outgoingLight+=vec3(.95,.91,.85)*rim;
+        #include <opaque_fragment>
+      `,
+        );
+  };
+  return material;
+}

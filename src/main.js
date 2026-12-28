@@ -2,6 +2,7 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { makeWeather } from "./weather.js";
 import { makeShore } from "./shore.js";
+import { sharedRibbons } from "./shared.js";
 import { makeSheet } from "./sheet.js";
 import { closestFree, segmentAt, key } from "./slots.js";
 
@@ -20,7 +21,7 @@ function notify(text, ms = 3200) {
 async function start() {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(60, 1, 0.035, 750);
-  camera.position.set(0.34, 1.63, 1.32);
+  camera.position.set(0.34, 1.63, 1.44);
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -54,6 +55,23 @@ async function start() {
       await loader.parseAsync(await new Response(stream).arrayBuffer(), "/")
     ).scene;
   }
+  // Use model download time for the first read. A slow shader compilation
+  // should not consume the network timeout of an already completed response.
+  let shore;
+  let dirty = true;
+  const shared = sharedRibbons({
+    messages,
+    active: () => !document.hidden,
+    refresh() {
+      shore?.refresh();
+      dirty = true;
+    },
+    failed() {
+      if (!$("sheet").open)
+        notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800);
+    },
+  });
+  shared.move(segmentAt(camera.position.x));
   const [coast, air] = await Promise.all(["coast", "air"].map(model));
   const pen = new FontFace("Pen", "url(/pen.woff2)");
   try {
@@ -62,73 +80,55 @@ async function start() {
     console.warn("손글씨 글꼴이 없어 기본 글꼴을 씁니다.");
   }
   const weather = await makeWeather(scene, air, camera);
-  const shore = makeShore(scene, coast, air, weather.u, messages);
+  shore = makeShore(scene, coast, air, weather.u, messages);
   const raycast = new T.Raycaster();
   const keys = new Set();
-  let yaw = camera.aspect < 0.9 ? 0.79 : 0.98,
-    pitch = -0.145,
+  let yaw = camera.aspect < 0.9 ? 0.79 : 0.915,
+    pitch = -0.225,
     walk = 0,
     destination = null,
     previous = 0,
     time = 0,
     season = 0;
-  let lastSection,
-    dirty = true;
-  const loaded = new Set();
-  async function reload() {
-    const s = segmentAt(camera.position.x);
-    const r = await fetch("/api/ribbons?from=" + (s - 8) + "&to=" + (s + 8), {
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!r.ok) throw new Error();
-    let changed = false;
-    for (const entry of (await r.json()).ribbons) {
-      if (!messages.has(key(entry))) changed = true;
-      messages.set(key(entry), entry);
-    }
-    for (let i = s - 8; i <= s + 8; i++) loaded.add(i);
-    for (const i of loaded)
-      if (Math.abs(i - segmentAt(camera.position.x)) > 14) loaded.delete(i);
-    if (changed) {
-      shore.refresh();
-      dirty = true;
-    }
-    for (const [id, m] of messages)
-      if (Math.abs(m.segment - segmentAt(camera.position.x)) > 14)
-        messages.delete(id);
-  }
-  function sync() {
-    reload().catch(() =>
-      notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800),
-    );
-  }
-  function nearest(add, relative) {
+  function nearest(add, relative, writtenOnly = false) {
     const x =
       relative?.x ?? camera.position.x + Math.sin(yaw) * camera.position.z;
     if (add) return closestFree(shore.spots(), messages, x, 1.22);
     const d = (a) => Math.hypot(a.x - x, a.y - 1.19);
+    return ribbons(writtenOnly).sort((a, b) => d(a) - d(b))[0];
+  }
+  function ribbons(writtenOnly) {
     return shore
       .spots()
-      .filter((a) => a.tied || messages.has(key(a)))
-      .sort((a, b) => d(a) - d(b))[0];
+      .filter((a) => (!writtenOnly && a.tied) || messages.has(key(a)));
   }
   let selected;
-  function stepAlongFence(direction) {
-    const list = shore
-      .spots()
-      .filter((a) => a.tied || messages.has(key(a)))
-      .sort((a, b) => a.x - b.x || a.y - b.y);
+  function stepAlongFence(direction, writtenOnly = false) {
+    const list = ribbons(writtenOnly).sort((a, b) => a.x - b.x || a.y - b.y);
+    if (!list.length) {
+      const text = shared.loaded.has(segmentAt(camera.position.x))
+        ? "가까운 리본에는 아직 글이 없습니다."
+        : "이곳의 글을 확인하고 있습니다. 잠시 후 다시 선택해 주세요.";
+      if (sheet.active()) $("error").textContent = text;
+      else notify(text);
+      return;
+    }
     const index = list.findIndex((a) => selected && key(a) === key(selected));
-    selected = (index >= 0 && list[index + direction]) || nearest(false);
-    const point = selected;
-    camera.position.x = point.x;
+    if (index >= 0)
+      selected = list[(index + direction + list.length) % list.length];
+    else selected = nearest(false, null, writtenOnly);
+    camera.position.x = selected.x;
     camera.position.z = 1.25;
-    focus(point);
+    focus(selected);
     destination = null;
-    notify(
-      messages.get(key(point))?.message || "빈 하늘색 리본 · Enter로 글 남기기",
-    );
+    if (writtenOnly) sheet.open(selected);
+    else
+      notify(
+        messages.get(key(selected))?.message ||
+          "빈 하늘색 리본 · Enter로 글 남기기",
+      );
   }
+  $("written").onclick = () => stepAlongFence(1, true);
   function focus(a) {
     yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
     pitch = -Math.atan2(
@@ -149,8 +149,8 @@ async function start() {
       shore.refresh();
       focus(a);
     },
-    reload,
-    loaded,
+    reload: shared.reload,
+    loaded: shared.loaded,
     notify,
   });
   $("sheet").addEventListener("close", () => {
@@ -176,7 +176,13 @@ async function start() {
   canvas.onpointerdown = (e) => {
     selected = null;
     canvas.setPointerCapture(e.pointerId);
-    contacts.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: false });
+    // Capture the actual fold under the fingertip before the next gust.
+    contacts.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      moved: false,
+      tie: shore.pick(ray(e.clientX, e.clientY), e.shiftKey),
+    });
     if (contacts.size > 1) for (const p of contacts.values()) p.moved = true;
     clearTimeout(hold);
     hint.hidden = true;
@@ -230,7 +236,7 @@ async function start() {
     canvas.onpointercancel(e);
     if (!p || p.moved) return;
     const line = ray(e.clientX, e.clientY);
-    const a = shore.pick(line, e.shiftKey);
+    const a = p.tie;
     if (a) {
       sheet.open(a);
       return;
@@ -266,7 +272,14 @@ async function start() {
     const k = e.key.toLowerCase();
     hint.hidden = true;
     if (k === "h" || k === "?") sheet.help();
-    if (k === "[" || k === "]") stepAlongFence(k === "[" ? -1 : 1);
+    if (k === "[" || k === "]" || k === "{" || k === "}") {
+      e.preventDefault();
+      if (!e.repeat || !e.shiftKey)
+        stepAlongFence(
+          k === "[" || k === "{" ? -1 : 1,
+          e.shiftKey || k === "{" || k === "}",
+        );
+    }
     if (k === "enter") {
       e.preventDefault();
       sheet.open(selected || nearest(false));
@@ -334,10 +347,7 @@ async function start() {
     camera.rotation.set(pitch, -yaw, 0, "YXZ");
     const section = segmentAt(p.x);
     shore.move(section);
-    if (lastSection === undefined || Math.abs(section - lastSection) > 3) {
-      sync();
-      lastSection = section;
-    }
+    shared.move(section);
     // Keep the keyboard and pointer active without redrawing still frames.
     const view = [
       p.x,
@@ -360,6 +370,7 @@ async function start() {
         ? weatherTimes[weatherMode.selectedIndex]
         : season,
     );
+    shore.animate();
     renderer.render(scene, camera);
     if (!shown) {
       $("loading").style.opacity = "0";
@@ -368,12 +379,9 @@ async function start() {
     }
     requestAnimationFrame(frame);
   }
-  setInterval(() => {
-    if (!document.hidden) sync();
-  }, 30000);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) sync();
-  });
+  setInterval(shared.poll, 10000);
+  document.addEventListener("visibilitychange", shared.poll);
+  addEventListener("online", shared.poll);
   requestAnimationFrame(frame);
 }
 start().catch((error) => {

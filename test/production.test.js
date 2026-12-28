@@ -43,9 +43,15 @@ test('운영 번들에서 한 자리의 글을 지키고 Durable Object 재시�
   assert.deepEqual(await read(), { ribbons: [ribbon] });
   assert.equal((await post('🤍'.repeat(81))).status, 400);
   assert.equal((await post('시험 C')).status, 429);
+  const extra = { ...ribbon, slot: 191, color: '#83cdf2' };
+  assert.equal((await runtime.dispatchFetch(url, {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.3', 'Content-Type': 'application/json' },
+    body: JSON.stringify(extra),
+  })).status, 201);
   await runtime.dispose();
   runtime = boot();
-  assert.deepEqual(await read(), { ribbons: [ribbon] });
+  assert.deepEqual(await read(), { ribbons: [ribbon, extra] });
   // The emulated rate limiter also persists. Check the slot from a second address.
   assert.equal((await post('시험 D', '192.0.2.2')).status, 409);
 });

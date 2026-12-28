@@ -126,51 +126,56 @@ export function makeSheet({
     busy = value;
     for (const id of ["close", "back", "save"]) $(id).disabled = value;
   }
+  // Polling updates the shore, never the draft or its confirmation. Only an
+  // explicit save may move a draft, and a different slot needs a new review.
+  function occupied(written, message) {
+    if (!written) throw new Error("occupied ribbon not yet available");
+    if (written.message === message && written.color === color) {
+      onChange(place);
+      dialog.close();
+      notify("이 자리에 같은 글이 이미 남아 있습니다.");
+      return;
+    }
+    const free = nearest(true, place);
+    if (free) place = free;
+    edit();
+    $("error").textContent = free
+      ? "먼저 글이 남겨진 자리입니다. 적은 글을 옆의 새 리본으로 옮겼습니다. 다시 확인해 주세요."
+      : "가까운 자리가 가득 찼습니다. 글을 복사한 뒤 다른 자리를 찾아 주세요.";
+  }
   $("save").onclick = async () => {
     if (busy) return;
-    pending(true);
     const message = input.value.trim();
+    const written = messages.get(key(place));
+    if (written) return occupied(written, message);
+    pending(true);
     const { segment, slot } = place;
     try {
       const r = await fetch("/api/ribbons", {
         method: "POST",
+        credentials: "omit",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ segment, slot, color, message }),
         signal: AbortSignal.timeout(12000),
       });
       if (r.status === 409) {
         await reload();
-        const written = messages.get(key(place));
-        if (written?.message !== message || written?.color !== color) {
-          const free = nearest(true, place);
-          if (free) {
-            place = free;
-            edit();
-            $("error").textContent =
-              "먼저 글이 남겨진 자리입니다. 적은 글을 옆의 새 리본으로 옮겼습니다. 다시 확인해 주세요.";
-          } else
-            $("error").textContent =
-              "가까운 자리가 가득 찼습니다. 글을 복사한 뒤 다른 자리를 찾아 주세요.";
-          return;
-        }
-      } else if (r.status === 400 || r.status === 429) {
+        return occupied(messages.get(key(place)), message);
+      }
+      if (r.status === 400 || r.status === 429) {
         edit();
         $("error").textContent =
           r.status === 429
             ? "잠시 쉬었다가 다시 시도해 주세요."
             : "링크와 보이지 않는 문자를 빼고 한 줄로 적어 주세요.";
         return;
-      } else if (r.status === 201) {
-        const { ribbon } = await r.json();
-        messages.set(key(place), ribbon);
-      } else throw new Error();
+      }
+      if (r.status !== 201) throw new Error();
+      const { ribbon } = await r.json();
+      messages.set(key(place), ribbon);
       onChange(place);
       dialog.close();
-      notify(
-        r.status === 409
-          ? "이 자리에 같은 글이 이미 남아 있습니다."
-          : "리본에 글을 남겼습니다.",
-      );
+      notify("리본에 글을 남겼습니다.");
     } catch {
       $("error").textContent =
         "저장 여부를 확인할 수 없습니다. 연결을 확인하고 같은 자리에서 다시 시도해 주세요.";

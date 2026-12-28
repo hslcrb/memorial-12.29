@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import migration from '../migrations/0001_ribbons.sql?raw';
+import extra from '../migrations/0002_extra.sql?raw';
 import handler from './index.js';
 
 export class MemorialRibbons extends DurableObject {
@@ -9,6 +10,9 @@ export class MemorialRibbons extends DurableObject {
     ctx.storage.transactionSync(() => {
       if (!sql.exec("SELECT 1 FROM sqlite_schema WHERE name = 'ribbons'").toArray().length) {
         sql.exec(migration);
+      }
+      if (!sql.exec("SELECT 1 FROM sqlite_schema WHERE name = 'extra'").toArray().length) {
+        sql.exec(extra);
       }
     });
     this.db = {

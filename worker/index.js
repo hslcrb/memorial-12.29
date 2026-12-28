@@ -29,8 +29,11 @@ async function list(params, db) {
     return json({ error: 'invalid_range' }, 400);
   }
   const { success, results } = await db.prepare(
-    'SELECT segment, slot, color, message FROM ribbons WHERE segment BETWEEN ? AND ? ORDER BY segment, slot'
-  ).bind(from, to).all();
+    `SELECT segment, slot, color, message FROM ribbons WHERE segment BETWEEN ? AND ?
+     UNION ALL
+     SELECT segment, slot, color, message FROM extra WHERE segment BETWEEN ? AND ?
+     ORDER BY segment, slot`
+  ).bind(from, to, from, to).all();
   if (success === false || !Array.isArray(results)) return unavailable();
   return json({ ribbons: results });
 }
@@ -80,7 +83,7 @@ async function write(request, db, limiter) {
 
   const { segment, slot } = input ?? {};
   const color = typeof input?.color === 'string' ? input.color.toLowerCase() : '';
-  if (!validSegment(segment) || !Number.isInteger(slot) || slot < 0 || slot > 95
+  if (!validSegment(segment) || !Number.isInteger(slot) || slot < 0 || slot > 191
     || !/^#[0-9a-f]{6}$/.test(color) || ((slot < 32 || slot > 47) && color !== SKY_BLUE)) {
     return json({ error: 'invalid_ribbon' }, 400);
   }
@@ -89,7 +92,9 @@ async function write(request, db, limiter) {
 
   // A single statement reserves the slot. The migration ignores occupied keys atomically.
   const result = await db.prepare(
-    'INSERT INTO ribbons (segment, slot, color, message) VALUES (?, ?, ?, ?)'
+    slot < 96
+      ? 'INSERT INTO ribbons (segment, slot, color, message) VALUES (?, ?, ?, ?)'
+      : 'INSERT INTO extra (segment, slot, color, message) VALUES (?, ?, ?, ?)'
   ).bind(segment, slot, color, message).run();
   if (result.success === false) return unavailable();
   if (result.meta.changes === 0) return json({ error: 'occupied' }, 409);
