@@ -136,7 +136,8 @@ def knot(i, row):
 
 def weave():
     mesh = Mesh('Wire', 'Zinc · drawn wire', .50, .56)
-    steel = rgb('949995')
+    steel = rgb('abb5b6')
+    aged = rgb('8e6249')
     for i in range(-46, 46):
         path, color = [], []
         # Each vertical wire traces a flattened helix. Its short turns interlock
@@ -144,7 +145,8 @@ def weave():
         for row in range(17):
             s = 1 if (i + row) % 2 else -1
             node = knot(i + (s > 0), row)
-            c = steel * (.94 + .075 * sin(5*i + row) + .06 * sin(7*i - 3*row))
+            oxide = fade(.72, .98, cos(i*1.3-row*.41) * sin(i*.44+row*1.75))
+            c = mix(steel, aged, oxide*.69) * (.95 + .13*sin(5*i + row) + .09*sin(7*i - 3*row))
             if row < 2:
                 c *= .84
             for k in (-1, 1):
@@ -156,7 +158,8 @@ def weave():
 
 def fence():
     mesh = Mesh('Frame', 'Zinc · cold rolled', .46, .61)
-    steel, pale, dark = map(rgb, ('959d9e', 'b8bdbb', '606762'))
+    mineral_texture(mesh, zinc=True)
+    steel, pale, dark = map(rgb, ('b1bec3', 'd8e0e1', '676e70'))
     # Continuous rails start and end under the cap collars.
     line(mesh, (-3, 1.42, -.021), (3, 1.42, -.021), .021, steel, 20)
     line(mesh, (-3, .089, -.009), (3, .089, -.009), .0033, dark, 6)
@@ -193,49 +196,7 @@ def fence():
     return mesh
 
 
-def mineral_texture(mesh, stone=False):
-    """Periodic mineral grains, grit and worn shells over patches of compacted soil."""
-    import numpy as np
-    n = 384 if stone else 640
-    rng = np.random.default_rng(1229)
-    grain = rng.normal(.76, .074, (n, n))
-
-    def noise(freq):
-        cell = np.arange(n) * freq / n
-        v = (cell % 1)[None, :]
-        v = v*v*(3 - 2*v)
-        a = np.floor(cell).astype(int)
-        b = (a + 1) % freq
-        field = rng.normal(size=(freq, freq))
-        row = mix(field[:, a], field[:, b], v)
-        return mix(row[a, :], row[b, :], v.T)
-
-    for freq, contrast in ((6, .035), (17, .04), (39, .036), (105, .04), (227, .06)):
-        grain += noise(freq) * contrast
-    # Small oblique stones with a shallow undercut and a chalky upper edge.
-    y, x = np.mgrid[-9:10, -9:10]
-    for i in range(0 if stone else 1250):
-        cx, cy = rng.integers(n, size=2)
-        r = rng.uniform(1, 2.6) if i > 155 else rng.uniform(2.6, 6.5)
-        theta = rng.uniform(0, tau)
-        u, v = cos(theta)*x+sin(theta)*y, cos(theta)*y-sin(theta)*x
-        radius = np.hypot(u, v*rng.uniform(1.2, 2)) / r
-        radius *= 1 + .13*sin(theta)*np.cos(np.arctan2(v, u)*4)
-        mask = np.clip((1.35-radius)*r, 0, 1)
-        lum = rng.uniform(.42, 1.13) + .13*(y-x)/r
-        pebble = mix(.35, lum, np.clip((1-radius)*r, 0, 1))
-        region = (cy + y) % n, (cx + x) % n
-        grain[region] = mix(grain[region], pebble, mask)
-    if stone:
-        # Dark veins cut through a mottled stone surface.
-        veins = np.abs(noise(5) + noise(12)*.36 + noise(38)*.15)
-        grain += .07 + noise(34)*.051 - .28 * np.exp(-veins*15)
-    grain = np.clip(grain, .11, 1)
-    tint = .04 * noise(23) + .06 * noise(181)
-    rgba = np.stack((grain-tint, grain, grain+tint, np.ones_like(grain)), axis=2)
-    tex = bpy.data.images.new('Shale' if stone else 'Quartz & shell', n, n, alpha=False)
-    tex.pixels.foreach_set(np.clip(rgba, 0, 1).astype('f').ravel())
-    tex.pack()
+def pigment_texture(mesh, tex):
     tree = mesh.mat.node_tree
     shader = tree.nodes.get('Principled BSDF')
     mesh.paint.location = -720, -90
@@ -250,6 +211,105 @@ def mineral_texture(mesh, stone=False):
     tree.links.new(image.outputs['Color'], multiply.inputs[6])
     tree.links.new(mesh.paint.outputs[0], multiply.inputs[7])
     tree.links.new(multiply.outputs[2], shader.inputs['Base Color'])
+
+
+def tile_image(name, rgba, raw=False):
+    """Pack an in-memory material map without depending on local image files."""
+    import numpy as np
+    tex = bpy.data.images.new(name, rgba.shape[1], rgba.shape[0], alpha=False)
+    if raw:
+        tex.colorspace_settings.name = 'Non-Color'
+    tex.pixels.foreach_set(np.clip(rgba, 0, 1).astype('f').ravel())
+    tex.pack()
+    return tex
+
+
+def gravel_material(mesh):
+    """CC0 Poly Haven Coast Sand 04. See coast.md for provenance."""
+    import numpy as np
+    from subprocess import run
+    cache = ROOT / '.cache'
+    cache.mkdir(exist_ok=True)
+    tree = mesh.mat.node_tree
+    shader = tree.nodes.get('Principled BSDF')
+
+    def layer(role, size):
+        filename = f'coast_sand_04_{role}_1k.jpg'
+        target = cache / filename
+        if not target.exists():
+            url = 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_04/' + filename
+            run(['curl', '-fsSL', '--retry', '2', url, '-o', str(target)], check=True)
+        original = bpy.data.images.load(str(target))
+        if role != 'diff':
+            original.colorspace_settings.name = 'Non-Color'
+        if size < original.size[0]:
+            original.scale(size, size)
+        data = np.empty(size * size * 4, dtype='f')
+        original.pixels.foreach_get(data)
+        bpy.data.images.remove(original)
+        return data.reshape((size, size, 4))
+
+    # Lift the dry shore's albedo before baking it into the vertex-painted bank.
+    albedo = layer('diff', 1024)
+    albedo[:, :, :3] *= [2.12, 2.24, 2.38]
+    pigment_texture(mesh, tile_image('Coast Sand 04 · dry shells', albedo))
+    normal = tree.nodes.new('ShaderNodeTexImage')
+    normal.location = (-760, -310)
+    normal.image = tile_image('Coast Sand 04 · ripple', layer('nor_gl', 768), True)
+    detail = tree.nodes.new('ShaderNodeNormalMap')
+    detail.location = (-290, -330)
+    detail.inputs['Strength'].default_value = .85
+    tree.links.new(normal.outputs[0], detail.inputs['Color'])
+    tree.links.new(detail.outputs[0], shader.inputs['Normal'])
+    rough = tree.nodes.new('ShaderNodeTexImage')
+    rough.location = (-760, -685)
+    rough.image = tile_image('Coast Sand 04 · roughness', layer('rough', 384), True)
+    tree.links.new(rough.outputs[0], shader.inputs['Roughness'])
+
+
+def mineral_texture(mesh, zinc=False):
+    """White zinc crystals over steel, or thin dark veins on stone."""
+    import numpy as np
+    n = 256 if zinc else 384
+    rng = np.random.default_rng(1229)
+    grain = rng.normal(.85, .047, (n, n))
+
+    def noise(freq):
+        cell = np.arange(n) * freq / n
+        v = (cell % 1)[None, :]
+        v = v*v*(3 - 2*v)
+        a = np.floor(cell).astype(int)
+        b = (a + 1) % freq
+        field = rng.normal(size=(freq, freq))
+        row = mix(field[:, a], field[:, b], v)
+        return mix(row[a, :], row[b, :], v.T)
+
+    if zinc:
+        # Nearest crystal centre supplies each spangle's tint.
+        y, x = np.mgrid[0:n, 0:n] * 32/n
+        nx, ny = x.astype(int), y.astype(int)
+        cells = rng.normal(size=(32,32))
+        centers = rng.uniform(.05, .95, size=(32,32,2))
+        best = 10
+        large = 0
+        for i in (-1,0,1):
+            for j in (-1,0,1):
+                a, b = (nx+i)%32, (ny+j)%32
+                dist = (nx+i-x+centers[a,b,0])**2 + (ny+j-y+centers[a,b,1])**2
+                large = np.where(dist < best, cells[a,b], large)
+                best = np.minimum(best, dist)
+        grain += .111*large + .044*noise(7) + .035*noise(34)
+        oxide = np.clip(noise(9) + .53*noise(40) - 1.54, 0, 1)
+        tint = .023 - oxide * .20
+        grain -= oxide*.18
+    else:
+        for freq, contrast in ((6, .035), (17, .04), (39, .036), (105, .04), (227, .06)):
+            grain += noise(freq) * contrast
+        veins = np.abs(noise(5) + noise(12)*.36 + noise(38)*.15)
+        grain += noise(34)*.051 - .28 * np.exp(-veins*15)
+        tint = .04 * noise(23) + .06 * noise(181)
+    rgba = np.stack((grain-tint, grain, grain+tint, np.ones_like(grain)), axis=2)
+    pigment_texture(mesh, tile_image('Spangle' if zinc else 'Shale', rgba))
 
 
 def land(x, z):
@@ -268,18 +328,22 @@ def earth_tint(x, z):
     drift = .13 * sin(3*u+2*z) + .18*sin(u-z*3) + .075*cos(7*u-z*2)
     grass = 1-fade(.02, 1, z+drift) + fade(2.7, 4.01, z+drift)
     shade = .93 + .18*sin(u+z*3)*cos(3*u-2.7*z) + .07*sin(13*u+7*z)
-    grass_tone = mix(rgb('99805a'), rgb('91875a'), .5 + drift)
-    sand = mix(rgb('e2cba4'), rgb('c6b494'), .5+drift)
+    grass_tone = mix(rgb('ac875b'), rgb('8e804e'), .5 + drift)
+    sand = mix(rgb('fff9ef'), rgb('dbc8b5'), .5+drift)
     # Local occlusion at the posts and down the vegetated bank.
     base = sqrt((((x+1.5) % 3) - 1.5)**2 + (z+.045)**2)
     shade *= .5 + .5 * fade(.07, .35, base)
     shade *= 1 - .24*fade(-.45, -1.3, z)
+    # Two irregular worn paths and soft contact shade below the verge.
+    track = z + .17*sin(2*u) + .1*cos(3*u)
+    shade *= 1 - .14*fade(.45,.02,abs(track-1.15)) - .09*fade(.35,.02,abs(track-2.65))
+    shade *= 1 - .27*fade(.6,.19,abs(z-.07))
     return mix(sand, grass_tone, grass) * shade
 
 
 def ground():
     mesh = Mesh('Ground', 'Shore · sand & shell', .94)
-    mineral_texture(mesh)
+    gravel_material(mesh)
     # Rows progress from the submerged foot of the cliff to the dune crest.
     coast = (-4.28, -3.18, -2.71, -2.51, -2.06, -1.88, -1.28, -.96, -.47, -.25)
     inland = (-1.17, -.94, -.61, -.29, -.13, .02, .17, .33, .52, .78, 1.1, 1.57,
@@ -304,7 +368,7 @@ def ground():
                 z0 = inland[j-len(coast)]
                 z = z0 + irregular * fade(-.55, -1.18, z0) + .024*cos(u*9+j*3)
                 y, color = land(x, z), earth_tint(x, z)
-            row.append(mesh.point((x, y, z), color, ((x+3)/2, (z+y*.91)/2)))
+            row.append(mesh.point((x, y, z), color, ((x+3)/3 + .045*sin(2*u + z*1.1), (z+y*.91)/3 + .06*cos(u*2))))
             if i and prev:
                 mesh.tri(prev[i-1], row[i-1], row[i])
                 mesh.tri(prev[i-1], row[i], prev[i])
@@ -314,7 +378,7 @@ def ground():
 
 def stones():
     mesh = Mesh('Rocks', 'Shale & cast concrete', .88)
-    mineral_texture(mesh, stone=True)
+    mineral_texture(mesh)
     rng = Random(101)
     r, pick = rng.uniform, rng.choice
     shale = [rgb(s) for s in ('766854', '827767', '565656', '706c61', 'a08d6f', '5c5754')]
@@ -535,6 +599,13 @@ def build():
             assert len(m.bend) == len(m.verts)
             weight = data.attributes.new('_bend', 'FLOAT', 'POINT')
             weight.data.foreach_set('value', m.bend)
+        if m.name == 'Frame':
+            layer = data.uv_layers.new(name='Hot-dip zinc')
+            for poly in data.polygons:
+                axis = max(range(3), key=lambda i: abs(poly.normal[i]))
+                for i in poly.loop_indices:
+                    x, y, z = data.vertices[data.loops[i].vertex_index].co
+                    layer.data[i].uv = ((y,z),(x,z),(x,y))[axis][0]*3.5, ((y,z),(x,z),(x,y))[axis][1]*3.5
         if m.name == 'Rocks':
             weathered_normals(data, m.footing_faces)
         if m.name == 'Ground':
@@ -564,7 +635,7 @@ def build():
     bpy.ops.export_scene.gltf(
         filepath=str(ROOT / 'public' / 'coast.glb'), export_format='GLB',
         export_yup=True, export_animations=False, export_attributes=True,
-        export_image_format='JPEG', export_jpeg_quality=90,
+        export_image_format='JPEG', export_jpeg_quality=80,
     )
 
 
