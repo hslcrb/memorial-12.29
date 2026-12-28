@@ -620,7 +620,7 @@ def meadow(bank):
     def sheet(mesh, samples, across, before, after, strip=0):
         """(position, width, colour, compliance) along a blade or rachis."""
         last = None
-        for j, (point, width, color, t) in enumerate(samples):
+        for point, width, color, t in samples:
             def corner(p, u):
                 uv = ((strip+u)*.25, t) if mesh is reeds else None
                 mesh.shoot.append(mesh.phase)
@@ -759,6 +759,48 @@ def meadow(bank):
             tip = base + (UP*r(.72,1.41) + offset*r(.11,.72) + SIDE*.4)*height
             sheet(grass, [(base,r(.012,.029),pick(gold)*.35,0),
                           (tip,0,pick(straw)*1.21,1)], side, 0, height)
+    # Short bent shoots blur the edge of the road. Some lie flat after being
+    # stepped on, and the densest swath follows a hollow instead of the rail.
+    for j in range(72):
+        x = r(-3,3)
+        hollow = .5 + .24*sin(x*tau/3) - .26*cos(x*tau/2)
+        z = r(.32, .53 + .37*hollow) if j < 42 else r(3.47-.48*hollow, 4.12)
+        height = r(.055,.23) * (.61+.64*hollow)
+        tuft(Vector((x,0,z)), height, rng.randint(6,11))
+
+    # Broken straw collects in sheltered pockets. Sample the actual triangulated
+    # surface at both ends of each piece instead of floating above a mean plane.
+    grass.phase = 0
+    litter = 0
+    fallen = [rgb(s) for s in ('9b6c42', '705534', '625344', '866f52', 'd3b67e', 'baa178')]
+    for j in range(51):
+        x = r(-3,3)
+        if j < 24:
+            z = r(.32,.89)
+        elif j < 44:
+            z = r(2.84,3.96)
+        else:
+            z = r(.97,2.78)
+        for i in range(rng.randint(4,12)):
+            litter += 1
+            angle = r(-.96,.96) if i % 3 else r(0,tau)
+            tilt = SIDE*cos(angle) + FRONT*sin(angle)
+            across = FRONT*cos(angle) - SIDE*sin(angle)
+            length = r(.043,.31)
+            thickness = r(.003,.011) if i % 5 else r(.014,.031)
+            start = Vector((x+r(-.26,.26),0,z+r(-.19,.19)))
+            color = pick(fallen)
+            bend, arch = r(-.18,.18)*length, r(.002,.02)
+            steps = []
+            for t, w, light in ((0,.64,.54),(.34,1,1.04),(.69,.78,.8),(1,0,.72)):
+                point = start + tilt*(length*t) + across*(bend*4*t*(1-t))
+                point.y = bank.height(point.x,point.z)+.002+arch*4*t*(1-t)
+                steps.append((point, thickness*w, color*light, t))
+                if 0 < t < 1:
+                    bank.contacts.append((point.x,point.z,.036,.019,.42))
+            sheet(grass, steps, across, 0, 0)
+
+    print(f'{reeds.culms} culms, {reeds.sprays} panicles, {litter} fragments')
     return grass, reeds
 
 
@@ -775,8 +817,13 @@ def build():
             weight = data.attributes.new('_bend', 'FLOAT', 'POINT')
             weight.data.foreach_set('value', [round(v*4096)/4096 for v in m.bend])
             assert len(m.shoot) == len(m.verts)
+            phases = [round(v*65536)/65536 for v in m.shoot]
+            if m.name == 'Reeds':
+                assert len(set(phases)) == m.culms
+            # A facet crossing two phases would tear in a gust.
+            assert all(phases[a] == phases[b] == phases[c] for a,b,c in m.tris)
             shoot = data.attributes.new('_shoot', 'FLOAT', 'POINT')
-            shoot.data.foreach_set('value', [round(v*1024)/1024 for v in m.shoot])
+            shoot.data.foreach_set('value', phases)
         if m.name == 'Frame':
             layer = data.uv_layers.new(name='Hot-dip zinc')
             for poly in data.polygons:
@@ -800,7 +847,7 @@ def build():
             data.normals_split_custom_set_from_vertices(normals)
         assert min(p.area for p in data.polygons) > 1e-10, m.name
     total = sum(len(m.tris) for m in meshes)
-    assert total <= 78_000
+    assert total <= 68_000
     # Opening the .blend shows a visitor-side view of the painted meshes.
     for area in bpy.context.screen.areas:
         if area.type == 'VIEW_3D':
