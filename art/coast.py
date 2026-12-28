@@ -119,7 +119,7 @@ def line(mesh, a, b, radius, color, count=10, caps=False, flat=False):
     pipe(mesh, [a, b], [radius] * 2, [color] * 2, count, caps, flat)
 
 
-COLUMNS = 48
+COLUMNS = 62
 DX = 3 / 46
 
 
@@ -253,14 +253,14 @@ def gravel_material(mesh):
 
     # Lift the dry shore's albedo before baking it into the vertex-painted bank.
     albedo = layer('diff', 1024)
-    albedo[:, :, :3] *= [2.12, 2.24, 2.38]
+    albedo[:, :, :3] *= [1.96, 1.97, 1.97]
     pigment_texture(mesh, tile_image('Coast Sand 04 · dry shells', albedo))
     normal = tree.nodes.new('ShaderNodeTexImage')
     normal.location = (-760, -310)
     normal.image = tile_image('Coast Sand 04 · ripple', layer('nor_gl', 768), True)
     detail = tree.nodes.new('ShaderNodeNormalMap')
     detail.location = (-290, -330)
-    detail.inputs['Strength'].default_value = .85
+    detail.inputs['Strength'].default_value = .73
     tree.links.new(normal.outputs[0], detail.inputs['Color'])
     tree.links.new(detail.outputs[0], shader.inputs['Normal'])
     rough = tree.nodes.new('ShaderNodeTexImage')
@@ -314,6 +314,16 @@ def mineral_texture(mesh, zinc=False):
     pigment_texture(mesh, tile_image('Spangle' if zinc else 'Shale', rgba))
 
 
+def wheel_rut(x, z):
+    """A strip of trampled earth. Slumping shoulders push sand to the sides."""
+    u = x * tau / 6
+    drift = .136*sin(u+.8) + .055*cos(3*u-1) + .033*sin(5*u+z*2.3)
+    trail = abs(z - 1.77 + drift)
+    trench = 1 - fade(.06, .28, abs(trail - .51))
+    lip = 1 - fade(0, .21, abs(trail - .84))
+    return (.014*lip - .031*trench) * (.75 + .25*sin(u*2+z))
+
+
 def land(x, z):
     u = x * tau / 6
     dune = fade(3.7, 8.5, z)
@@ -321,7 +331,9 @@ def land(x, z):
     verge = 1 - fade(.21, 1.02, z) + fade(2.98, 4.3, z)
     grit = sin(9*u+3.7*z)*sin(3*u-4.4*z) + .65 * cos(13*u-5*z)
     rolls = .014 * sin(2*u+z*2) + .025 * cos(u-z*2.2)
-    return (.003*grit + rolls*.62 - .026 + verge*(.018*grit+.026+rolls)
+    salt = sin(27*u-8*z)*sin(14*u+21*z) + .5*cos(29*u+15*z)
+    return (.008*grit + rolls*.68 - .026 + verge*(.016*grit+.026+rolls)
+            + wheel_rut(x,z) + (.006 + verge*.009)*salt
             + .021*sin(4.5*z) + dune * (2.22+crest) - .083 * fade(-.71, -1.2, z))
 
 
@@ -330,15 +342,14 @@ def earth_tint(x, z):
     drift = .13 * sin(3*u+2*z) + .18*sin(u-z*3) + .075*cos(7*u-z*2)
     grass = 1-fade(.02, 1, z+drift) + fade(2.7, 4.01, z+drift)
     shade = .93 + .18*sin(u+z*3)*cos(3*u-2.7*z) + .07*sin(13*u+7*z)
-    grass_tone = mix(rgb('ac875b'), rgb('8e804e'), .5 + drift)
+    grass_tone = mix(rgb('947553'), rgb('827a4c'), .5 + drift)
     sand = mix(rgb('fff9ef'), rgb('dbc8b5'), .5+drift)
     # Local occlusion at the posts and down the vegetated bank.
     base = sqrt((((x+1.5) % 3) - 1.5)**2 + (z+.045)**2)
     shade *= .5 + .5 * fade(.07, .35, base)
     shade *= 1 - .24*fade(-.45, -1.3, z)
     # Two irregular worn paths and soft contact shade below the verge.
-    track = z + .17*sin(2*u) + .1*cos(3*u)
-    shade *= 1 - .14*fade(.45,.02,abs(track-1.15)) - .09*fade(.35,.02,abs(track-2.65))
+    shade *= 1 + 6*wheel_rut(x,z)
     shade *= 1 - .27*fade(.6,.19,abs(z-.07))
     return mix(sand, grass_tone, grass) * shade
 
@@ -400,8 +411,10 @@ def ground():
     gravel_material(mesh)
     # Rows progress from the submerged foot of the cliff to the dune crest.
     coast = (-4.28, -3.18, -2.71, -2.51, -2.06, -1.88, -1.28, -.96, -.47, -.25)
-    inland = (-1.17, -.94, -.61, -.29, -.13, .02, .17, .33, .52, .78, 1.1, 1.57,
-              2.15, 2.72, 3.12, 3.47, 3.83, 4.23, 4.7, 5.17, 5.7, 6.3, 6.86, 7.44, 8.15)
+    inland = (-1.17, -.94, -.61, -.29, -.13, .02, .17, .33, .49, .61, .73, .86,
+              1.0, 1.14, 1.29, 1.43, 1.57, 1.72, 1.86, 2.01, 2.15, 2.31, 2.46, 2.61,
+              2.78, 2.97, 3.12, 3.29, 3.47, 3.64, 3.83, 4.23, 4.7, 5.17, 5.7,
+              6.3, 6.86, 7.44, 8.15)
     prev = []
     count = COLUMNS
     # Local variation is periodic in x, including the road's outer columns.
@@ -422,7 +435,7 @@ def ground():
                 z0 = inland[j-len(coast)]
                 z = z0 + irregular * fade(-.55, -1.18, z0) + .024*cos(u*9+j*3)
                 y, color = land(x, z), earth_tint(x, z)
-            row.append(mesh.point((x, y, z), color, ((x+3)/3 + .045*sin(2*u + z*1.1), (z+y*.91)/3 + .06*cos(u*2))))
+            row.append(mesh.point((x, y, z), color, ((x+3)/2 + .015*sin(2*u + z*1.1), (z+y*.91)/2 + .022*cos(u*2))))
             if i and prev:
                 mesh.tri(prev[i-1], row[i-1], row[i])
                 mesh.tri(prev[i-1], row[i], prev[i])
@@ -498,12 +511,21 @@ def stones(bank):
         x, z = r(-3,3), r(-1.13,-.63)
         w = r(.067,.38)
         crag(x,land(x,z)-.14,z,w,w*r(.51,1.13)+.11,w*r(.6,1.2),pick(shale))
-    for i in range(130):
+    # Runoff sorts the gravel. A scattered fan of small splinters settles
+    # around a larger parent stone, with fewer pieces on the walking line.
+    for i in range(73):
         x, z = r(-3,3), r(-.89,5.32)
-        path = .48 < z < 3.67
-        w = r(.008,.036) if path else r(.029,.147)
-        crag(x,bank.height(x,z)-.063*w,z,w,w*r(.36,.87),w*r(.46,1),
-             pick(pick((shale,chalk))), n=5, detail=False)
+        path = .87 < z < 3.12
+        w = r(.009,.035) if path else r(.028,.112)
+        palette = pick((shale,shale,chalk))
+        for j in range(rng.randint(1,4 if path else 8)):
+            px, pz = x, z
+            span = w
+            if j:
+                px, pz = x+r(-.24,.24), z+r(-.13,.13)
+                span = min(.038, w*r(.16,.68))
+            crag(px,bank.height(px,pz)-.081*span,pz,span,span*r(.36,.93),
+                 span*r(.44,.9),pick(palette),n=4 if j else 6,detail=False)
     return mesh
 
 
@@ -706,7 +728,7 @@ def build():
             data.normals_split_custom_set_from_vertices(normals)
         assert min(p.area for p in data.polygons) > 1e-10, m.name
     total = sum(len(m.tris) for m in meshes)
-    assert total <= 63_000
+    assert total <= 78_000
     # Opening the .blend shows a visitor-side view of the painted meshes.
     for area in bpy.context.screen.areas:
         if area.type == 'VIEW_3D':
