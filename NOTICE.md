@@ -1,0 +1,8 @@
+# 공개 범위와 출처
+
+- 이 저장소에서 새로 작성한 브라우저·서버 코드, Blender 생성 스크립트, 도구와 테스트는 [MIT](LICENSE)로 배포한다.
+- 이 프로젝트에서 새로 만든 3D 조형, 질감, 렌더링, 개발기 본문과 직접 촬영한 테스트 화면은 [CC BY 4.0](LICENSES/CC-BY-4.0.txt)으로 공개한다. 재사용할 때에는 **hslcrb 및 memorial-12.29 기여자, [원본](https://github.com/hslcrb/memorial-12.29), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**을 밝히고 변경한 부분을 표시해 달라.
+- 기존 저장소의 [ribbon-base.svg](https://github.com/hslcrb/memorial-12.29/blob/18f5978/ribbon-base.svg)와 최초 README에는 새 라이선스를 소급 적용하지 않는다. 원본 저작자의 권리를 존중하며 별도 이용 허락이 필요한 경우에는 저작자에게 확인한다.
+- 외부 환경광 자료는 [자산 설명](art/README.md)에 원본을 표시했다. Poly Haven의 원본은 CC0이다. [명칭과 색의 근거](docs/sources.md)에 연결한 기사와 사진은 각 권리자에게 귀속된다. 해당 보도 사진은 장면에 포함하지 않았다.
+- 리본에 방문자가 남긴 글은 공개 소스 및 위 라이선스의 대상에서 제외한다. 운영 데이터와 개인의 글은 저장소에 넣지 않는다. 개발기 화면의 예시 글은 로컬 테스트에서만 사용했다.
+- 배포물에 포함되는 Three.js와 부속 로더는 MIT 라이선스다. [라이선스 전문](LICENSES/three.txt)을 함께 제공한다. 개발 의존성은 각각 해당 프로젝트의 라이선스를 따른다.

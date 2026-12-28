@@ -90,3 +90,5 @@ for (const [file, route] of Object.entries(pages)) writePage(file, route);
 copyFileSync('scripts/journal.css', output + '/journal.css');
 copyFileSync('ribbon-base.svg', output + '/ribbon-base.svg');
 if (existsSync('docs/images')) cpSync('docs/images', output + '/images', { recursive: true });
+
+copyFileSync("LICENSES/three.txt", "dist/three-license.txt")
