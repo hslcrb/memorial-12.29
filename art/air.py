@@ -1,6 +1,6 @@
 """Rebuild with Blender 4.3. Coordinates in mesh helpers are metres, Y up."""
 import bpy
-from math import sin, cos, pi, exp, sqrt
+from math import sin, cos, pi, exp, tanh
 from pathlib import Path
 import subprocess
 
@@ -89,58 +89,99 @@ def save(name,mat):
     return obj
 
 verts,tex,faces=[],[],[]
-# Thin flat woven tape. The folded sections share the same physical width,
-# gathered in the hitch, then opening into two unequal free ends.
+# Each end has its own centre line. A width vector travels along it, so even
+# the returned fold of a narrow strip has both a front and a back silhouette.
+from mathutils import Vector
+from random import Random
+
 ribbons = []
-for style in range(4):
-    phase = (.85, 3.68, 5.47, 2.26)[style]
-    full = (.047, .041, .053, .044)[style]
-    def tail(u, t, side):
-        a = u * 2 - 1
-        # One selvedge is caught more tightly. The ridge decays beyond the knot.
-        gather = exp(-22*t)
-        width = full*.5*(1-.64*gather)
-        r = a*width
-        short = side < 0
-        twist = (.22*sin(phase*2+t*13) + .33*sin(t*6.8+phase+side)
-                 + (.47+sin(phase*2.8)*.42)*t*sin(13*t+phase+side)
-                 + (1.53 if short else .55) * sin(t*4.45+phase)*t)
-        if short and style in [1, 2]:
-            twist += 2.72 * (1 + sin((t-.63)*4))*.5
-        ridge = (.004*sin(3*pi*a + side*.4 + t*27)*exp(-t*17)
-                 + .0022*cos(a*4.2 + t*12+phase)*(1-.5*t)
-                 + .0013*sin(t*54+phase+4*a)*exp(-t*3)
-                 + .00055*cos(8*a+11*t))
-        # Occasional transverse creases after folding and packing.
-        for j in range(3):
-            line = t-.2-j*.295-.09*sin(phase+2*j)-.024*a*cos(j+phase)
-            ridge += .0025*exp(-4300*line*line)
-        spread = (.032,.076,.048,.065)[style]
-        x = side*(.005 + spread*sin(t*1.63) + .014*sin(6.3*t+phase)*t)
-        x += .028*t*sin(phase+t*7+side)+.015*t*t+cos(twist)*r-sin(twist)*ridge
-        z = .026+.023*sin(t*pi)+.017*sin(12*t+phase+side)*t+.052*t*t
-        z += side*(.008+.016*t)+sin(twist)*r+cos(twist)*ridge
-        length = (.29,.39,.43,.27)[style] if short else (.54,.57,.48,.62)[style]
-        y = -.024-length*t + (.003*sin(phase+4*t)*a+.002*a*t)
-        y += (.0045*a*sin(phase)+.0011*sin(18*a+phase))*t**20
-        return x,y,z
-    grid(8,32,lambda u,t:tail(u,t,1),.09,1)
-    grid(6,22,lambda u,t:tail(u,t,-1),0,.07)
+for style in range(16):
+    rng = Random(122900 + style)
+    phase = rng.random()*2*pi
+    full = rng.uniform(.036,.057)
+    hitch = style % 4
+    lean = rng.uniform(-.58,.58)
+    pinch = (.009,.015,.012,.018)[hitch]
+    drop = (.011,.023,.016,.027)[hitch]
+    sign = -1 if style in (1,2,4,7,10,14) else 1
+
+    def slant(x,y,z):
+        return (x*cos(lean)-y*sin(lean), y*cos(lean)+x*sin(lean), z)
+
+    # A bight of varying slack passes behind the wire and returns to the front.
+    # The two ridged edges are compressed separately under the overhand turn.
     def loop(u,v):
-        a=(v-.5)*pi*1.68
-        strip=(u-.5)*(.014+.014*cos(a*.55))
-        radius=.014+.0028*cos(15*u+phase+2*v)
-        return (strip+.005*sin(a),radius*cos(a)-.006-.012*a*a/7,
-                (radius+.008)*sin(a)+.009-.003*a)
-    grid(8,12,loop,0,.024)
-    def knot(u,v):
-        a=(u-.5)*pi*2.3
-        r=.012+.0019*sin(v*3*pi+phase)+.0018*cos(3*a+2*v)
-        return (r*sin(a)+.005*(v-.5),-.012-v*.019+.004*sin(a+phase)+.003*a,.02+r*cos(a))
-    grid(14,6,knot,.03,.065)
+        a = -.55*pi + v*1.99*pi
+        s = 2*u-1
+        r = pinch + .0015*sin(3*pi*s+phase+v*6)
+        w = (.007+.013*(1-v)**2+.003*hitch) * s
+        x = w*cos(a*.35)+.004*sin(a+phase)
+        y = (r+drop)*cos(a) - drop + .004*s*sin(a)
+        z = .009+(r+.009)*sin(a)+.006*s*cos(a)
+        return slant(x,y,z)
+    grid(6,14,loop,.001,.005)
+    def wrap(u,v,offset):
+        a = sign*(v*2.32*pi-.57*pi)
+        r = .011 + .002*hitch + .0021*cos(u*10+v*6+phase)
+        h = (u-.5)*(.013+.008*sin(pi*v)) + offset
+        if hitch==2:
+            return slant(h+.011*(v-.5), -.016+r*sin(a), .021+r*cos(a))
+        return slant(r*sin(a), -.015+h+sign*.012*(v-.5)+.005*sin(a+phase), .02+r*cos(a))
+    grid(6,14,lambda u,v:wrap(u,v,0),.005,.009)
+    if hitch==3:
+        grid(4,12,lambda u,v:wrap(u,v,-.012),.005,.009)
+
+    # The grid widths / row counts and UV bands are also read by src/cloth.js.
+    for end, rows in enumerate((24,18)):
+        side = sign if not end else -sign
+        phase += 1.63
+        length = rng.uniform(.43,.65) if not end else rng.uniform(.19,.48)
+        yaw = rng.uniform(-.32,.32)
+        twist = rng.uniform(-1.1,1.25)
+        turn = rng.choice([0,0,.5,1.,1.,-1.,-1.5]) * pi
+        centre = rng.uniform(.27,.76)
+        sharp = rng.uniform(5.,17.)
+        flare = rng.uniform(.05,.34)
+        # Crumpled, flat, or turned back toward the adjacent diamond.
+        start = Vector(slant(.005*side, -.017-.002*hitch, .022+.006*side))
+        path = [start]
+        for j in range(1,rows+1):
+            t = (j-.5)/rows
+            angle = side*flare*(1.7-t) + yaw*t + .16*sin(phase+7*t)
+            angle += .12*sin(2*phase+15*t)*t + .27*exp(-90*(t-centre)**2)*side
+            if end and style in (2,6,10,15):
+                angle += side*1.66*exp(-6*t*t)
+            if style in (3,5,11,13) and end:
+                angle -= side*1.72*exp(-22*(t-.81)**2)
+            incline = .11 + .17*sin(t*10+phase)+.10*sin(21*t)*t+.19*exp(-t*7)
+            step = Vector((sin(angle)*cos(incline),-cos(angle)*cos(incline),sin(incline)))
+            path.append(path[-1]+step*(length/rows))
+
+        def tail(u,t):
+            j=round(t*rows)
+            d=(path[min(rows,j+1)]-path[max(0,j-1)]).normalized()
+            across = Vector((-d.y,d.x,0)).normalized()
+            forward = d.cross(across)
+            phi=twist*sin(5*t+phase)*t+.26*sin(phase+12*t)+.22*side
+            phi+=turn*(1+tanh(sharp*(t-centre)))*.5
+            width = across*cos(phi)+forward*sin(phi)
+            face = forward*cos(phi)-across*sin(phi)
+            a=u*2-1
+            crown=.0032*sin(3*pi*a+side*.4+t*27)*exp(-12*t)
+            crown+=.0025*cos(a*3+t*9+phase)+.0006*sin(8*a+11*t)
+            for k in (0,1):
+                line=t-.22-.39*k-.09*cos(phase+2*k)-.033*a*sin(k+phase)
+                crown+=.0036*exp(-1700*line*line)
+            b = path[j]+width*(a*.5*full*(1-.67*exp(-17*t)))+face*crown
+            b+=d*((.003*sin(5*t+phase)+.006*t**20*cos(phase))*a+.0009*sin(21*a)*t**22)
+            return b
+        if end: grid(4,rows,tail,.02,.08)
+        else: grid(6,rows,tail,.1,1.)
     ribbon=save('Ribbon' if style==0 else 'Ribbon'+str(style),cloth)
-    ribbon.location.x=style*.19
+    ribbon.location.x=(style%8-3.5)*.31
+    ribbon.location.z=(style//8)*.84
     ribbons.append(ribbon)
+
 def dome(u,v):
     p=u*2*pi
     a=(v-.5)*pi
@@ -173,9 +214,9 @@ for frame,value in [(1,0),(42,1),(83,0)]:
 s.frame_end=82
 atmosphere.hide_render=True
 atmosphere.display_type='WIRE'
-bpy.ops.object.camera_add(location=(.24,-1.7,.13))
+bpy.ops.object.camera_add(location=(.36,-3.65,.26))
 from mathutils import Vector
 camera=bpy.context.object
-camera.rotation_euler=(Vector((0,0,-.31))-camera.location).to_track_quat('-Z','Y').to_euler()
+camera.rotation_euler=(Vector((0,0,.08))-camera.location).to_track_quat('-Z','Y').to_euler()
 s.camera=camera
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'art/air.blend'),compress=True)
