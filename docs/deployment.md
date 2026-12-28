@@ -4,7 +4,7 @@
 
 ## 같은 버전의 파일 만들기
 
-1. Node.js 24에서 `npm ci`, `npm test`, `npm run build`, `npm run check:browser` 순서로 확인한다. Blender 모델은 저장소에 포함한다.
+1. Node.js 24에서 `npm ci`, `npm test`, `npm run build`, `npm run check:browser`, `npm run check:shared` 순서로 확인한다. Blender 모델은 저장소에 포함한다.
 2. 빌드 결과 중 `dist/`의 모든 파일은 정적 자산이고 `.cache/worker.js`는 모듈 Worker다. 이 모듈이 `MemorialRibbons` 클래스를 내보낸다. 저장소 루트나 `.cache/` 전체를 정적 자산으로 올리지 않는다.
 3. GLB는 빌드에서 gzip 압축한 뒤 복원한 바이트가 원본과 같은지 확인한다. `.glb.bin`은 브라우저가 직접 해제하는 바이너리이므로 원본에 `Content-Encoding: gzip`을 수동으로 붙이지 않는다.
 
@@ -36,7 +36,7 @@
 }
 ```
 
-새 서비스의 첫 배포에서만 위와 같은 단계에 `"migrations": { "new_tag": "v1", "steps": [{ "new_sqlite_classes": ["MemorialRibbons"] }] }`을 추가한다. 이미 생성한 클래스는 다시 선언하지 않는다. 재배포할 때는 같은 네임스페이스와 객체 이름 `shore-v1`을 유지한다. [공개 API와 보존 한계](storage.md)를 함께 읽는다.
+새 서비스의 첫 배포에서만 위와 같은 단계에 `"migrations": { "new_tag": "v1", "steps": [{ "new_sqlite_classes": ["MemorialRibbons"] }] }`을 추가한다. 이미 생성한 클래스는 다시 선언하지 않는다. 재배포할 때는 같은 네임스페이스와 객체 이름 `shore-v1`을 유지한다. v1.1.0에서는 기존 표와 같은 객체 안에 96~191번용 표만 추가한다. [공개 API와 보존 한계](storage.md)를 함께 읽는다.
 
 ## 도메인과 검증
 
