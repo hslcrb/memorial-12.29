@@ -372,3 +372,142 @@ def stones():
         crag(x,land(x,z)-.004,z,w,w*r(.36,.87),w*r(.46,1),
              pick(pick((shale,chalk))), n=5, detail=False)
     return mesh
+
+
+def meadow():
+    """Late winter Miscanthus, bent leaves and opening silver panicles."""
+    grass = Mesh('Grass', 'Straw · winter growth', .86, double=True)
+    reeds = Mesh('Reeds', 'Miscanthus · seed heads', .76, double=True)
+    rng = Random(732)
+    r, pick = rng.uniform, rng.choice
+    gold = [rgb(s) for s in ('977444', 'a3975c', 'b69659', 'ae935e', '847e4e', '917345')]
+    straw = [rgb(s) for s in ('c4a05b', 'caa86f', 'b79556', 'd1af72', 'bf9459')]
+    silver = [rgb(s) for s in ('f2dfbd', 'f0d6a5', 'fff1cd', 'eac989')]
+    for m in (grass, reeds):
+        m.bend = []
+
+    def sheet(mesh, samples, across, before, after):
+        """(position, width, colour, compliance) along a blade or rachis."""
+        last = None
+        for j, (point, width, color, t) in enumerate(samples):
+            right = across * width * .5
+            left = mesh.point(point - right, color)
+            mesh.bend.append(mix(before, after, t))
+            if last:
+                mesh.tri(last[0], last[1], left)
+            if width > 0:
+                tip = mesh.point(point + right, color)
+                mesh.bend.append(mix(before, after, t))
+                if last:
+                    mesh.tri(last[1], tip, left)
+                last = left, tip
+
+    def tuft(origin, height, blades):
+        palette = pick(gold)
+        for _ in range(blades):
+            a = r(0, tau)
+            tilt = SIDE*cos(a) + FRONT*sin(a)
+            across = FRONT*cos(a) - SIDE*sin(a)
+            base = origin + tilt * height * r(0,.27)
+            h = height*r(.52,1.29)
+            w = min(.032,h*r(.045,.096)) + .002
+            lean = r(.18,.91)
+            gust = r(.16,.46)
+            color = mix(palette, pick(straw), r(.04,.87)) * r(.66, 1.16)
+            parts = []
+            for t, width, lum in ((0,.85,.24),(.39,1,.77),(.72,.55,1.13),(1,0,1.42)):
+                sweep = (gust*SIDE+lean*tilt) * (t**1.72)
+                arch = t - (lean*t)**2 * .78
+                parts.append((base+h*(sweep+arch*UP), width*w, color*lum, t))
+            sheet(grass, parts, across, 0, min(.62,height))
+
+    def plume(origin, height):
+        h = r(.68,1.25) * height
+        wind = SIDE*r(.16,.44) + FRONT*r(-.23,.21)
+        base = origin + SIDE*r(-.052,.052)
+        stem_color = pick(straw)
+        def axis(t):
+            return base + (UP*t + wind*t*t)*h
+        def side_vector(a):
+            return FRONT*cos(a) + SIDE*sin(a)
+        # Each three-segment culm tapers beneath the fan of seed-bearing branches.
+        axis_width = .0064 + h*.0031
+        centers = [(axis(t), axis_width*(1-t*.61), stem_color*lum, t)
+                   for t, lum in ((0,.33),(.37,.82),(.69,1.12),(1,1.28))]
+        sheet(reeds, centers, side_vector(r(.7,2.1)), 0, h)
+        for i in range(3):
+            angle = r(.8,2.1) + pi*i
+            start = r(.06,.19) + i*.146
+            length = h*r(.31,.61)*(1-start*.7)
+            tilt = side_vector(angle)*r(.59,.98) + SIDE*.23
+            parts = []
+            for t, w, lum in ((0,.56,.67),(.34,1,.97),(.71,.52,1.08),(1,0,1.39)):
+                leaf = axis(start)+length*(tilt*t + UP*(t-.91*t*t))
+                parts.append((leaf,.029*w,stem_color*lum,t))
+            sheet(reeds, parts, side_vector(angle+1.13), start*h, start*h+length*.92)
+        # Individual side branches splay around the axis, then trail downwind.
+        pale = pick(silver)
+        reach = h*r(.18,.28)
+        for j in range(16):
+            azimuth = j * 2.4 + r(-.24,.24)
+            k = j/16
+            start = .862 + k*.14
+            root = axis(start)
+            length = reach * r(.63,1.1)
+            wing = side_vector(azimuth) * (.55 - k*.46)
+            spine = UP*(.9-k*.26) + 2*wind
+            width = r(.006,.017)
+            silk = pale*r(.74, 1.03)
+            parts = []
+            for t, w, c in ((0,.23,stem_color),(.35,1,silk*.86),(.72,.66,silk),(1,0,silk*1.2)):
+                branch = spine*t + wing*t + SIDE*t*t*.3 - UP*t*t*(.45-k*.23)
+                parts.append((root + length*branch, width*w, c, t))
+            sheet(reeds, parts, side_vector(azimuth+1.4), start*h, start*h+length)
+
+    # Keep the path walkable, and the water visible between clusters.
+    for count, z0, z1, low, high, stems, tall in (
+        (63, -1.05, -.31, .16, .48, 22, .75),
+        (48, .13, .45, .12, .31, 6, .55),
+        (106, 3.83, 7.91, .39, .98, 42, 1.03),
+    ):
+        for i in range(count):
+            x, z = r(-3,3), r(z0,z1)
+            u = x * tau / 6
+            patch = .5+.26*sin(3*u+z)+.24*cos(5*u-z*2.7)
+            height = mix(low, high, patch) * r(.69,1.13)
+            base = Vector((x,land(x,z)-.042,z))
+            tuft(base, height, rng.randint(8,15))
+            if i < stems:
+                plume(base, tall * (.63+.45*patch))
+    return grass, reeds
+
+
+def build():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.preferences.filepaths.save_version = 0
+    meshes = (weave(), fence(), ground(), stones(), *meadow())
+    for m in meshes:
+        obj = m.finish()
+        data = obj.data
+        if hasattr(m, 'bend'):
+            assert len(m.bend) == len(m.verts)
+            weight = data.attributes.new('_bend', 'FLOAT', 'POINT')
+            weight.data.foreach_set('value', m.bend)
+        if m.name == 'Ground':
+            # Equal normals on both copies of a tile boundary prevent a light seam.
+            normals = [v.normal.copy() for v in data.vertices]
+            for i in range(0,len(normals),49):
+                normals[i] = normals[i+48] = (normals[i] + normals[i+48]).normalized()
+            data.normals_split_custom_set_from_vertices(normals)
+    total = sum(len(m.tris) for m in meshes)
+    print(f'{total} triangles per 6 m')
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'art' / 'coast.blend'), compress=True)
+    bpy.ops.export_scene.gltf(
+        filepath=str(ROOT / 'public' / 'coast.glb'), export_format='GLB',
+        export_yup=True, export_animations=False, export_attributes=True,
+        export_image_format='JPEG', export_jpeg_quality=90,
+    )
+
+
+if __name__ == '__main__':
+    build()
