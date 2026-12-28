@@ -190,3 +190,185 @@ def fence():
                 (x+.004, y+.003, z-.01)]
         pipe(mesh, path, [.0019]*6, [dark, steel, pale, pale, steel, dark], 4)
     return mesh
+
+
+def sand_texture(mesh):
+    """Periodic mineral grains, grit and worn shells over patches of compacted soil."""
+    import numpy as np
+    n = 640
+    rng = np.random.default_rng(1229)
+    grain = rng.normal(.76, .074, (n, n))
+
+    def noise(freq):
+        cell = np.arange(n) * freq / n
+        v = (cell % 1)[None, :]
+        v = v*v*(3 - 2*v)
+        a = np.floor(cell).astype(int)
+        b = (a + 1) % freq
+        field = rng.normal(size=(freq, freq))
+        row = mix(field[:, a], field[:, b], v)
+        return mix(row[a, :], row[b, :], v.T)
+
+    for freq, contrast in ((6, .035), (17, .04), (39, .036), (105, .04), (227, .06)):
+        grain += noise(freq) * contrast
+    # Small oblique stones with a shallow undercut and a chalky upper edge.
+    y, x = np.mgrid[-9:10, -9:10]
+    for i in range(1250):
+        cx, cy = rng.integers(n, size=2)
+        r = rng.uniform(1, 2.6) if i > 155 else rng.uniform(2.6, 6.5)
+        theta = rng.uniform(0, tau)
+        u, v = cos(theta)*x+sin(theta)*y, cos(theta)*y-sin(theta)*x
+        radius = np.hypot(u, v*rng.uniform(1.2, 2)) / r
+        radius *= 1 + .13*sin(theta)*np.cos(np.arctan2(v, u)*4)
+        mask = np.clip((1.35-radius)*r, 0, 1)
+        lum = rng.uniform(.42, 1.13) + .13*(y-x)/r
+        pebble = mix(.35, lum, np.clip((1-radius)*r, 0, 1))
+        region = (cy + y) % n, (cx + x) % n
+        grain[region] = mix(grain[region], pebble, mask)
+    grain = np.clip(grain, .11, 1)
+    tint = .04 * noise(23) + .06 * noise(181)
+    rgba = np.stack((grain-tint, grain, grain+tint, np.ones_like(grain)), axis=2)
+    tex = bpy.data.images.new('Quartz & shell', n, n, alpha=False)
+    tex.pixels.foreach_set(np.clip(rgba, 0, 1).astype('f').ravel())
+    tex.pack()
+    tree = mesh.mat.node_tree
+    shader = tree.nodes.get('Principled BSDF')
+    mesh.paint.location = -720, -90
+    image = tree.nodes.new('ShaderNodeTexImage')
+    image.image = tex
+    image.location = -760, 250
+    multiply = tree.nodes.new('ShaderNodeMix')
+    multiply.data_type = 'RGBA'
+    multiply.blend_type = 'MULTIPLY'
+    multiply.location = -330, 180
+    multiply.inputs[0].default_value = 1
+    tree.links.new(image.outputs['Color'], multiply.inputs[6])
+    tree.links.new(mesh.paint.outputs[0], multiply.inputs[7])
+    tree.links.new(multiply.outputs[2], shader.inputs['Base Color'])
+
+
+def land(x, z):
+    u = x * tau / 6
+    dune = fade(3.7, 8.5, z)
+    crest = .23 * sin(u) + .09 * cos(3*u+z) + .05*sin(5*u+z)
+    verge = 1 - fade(.21, 1.02, z) + fade(2.98, 4.3, z)
+    grit = sin(9*u+3.7*z)*sin(3*u-4.4*z) + .65 * cos(13*u-5*z)
+    rolls = .014 * sin(2*u+z*2) + .025 * cos(u-z*2.2)
+    return (.003*grit + rolls*.62 - .026 + verge*(.018*grit+.026+rolls)
+            + .021*sin(4.5*z) + dune * (2.22+crest) - .083 * fade(-.71, -1.2, z))
+
+
+def earth_tint(x, z):
+    u = x * tau / 6
+    drift = .13 * sin(3*u+2*z) + .18*sin(u-z*3) + .075*cos(7*u-z*2)
+    grass = 1-fade(.02, 1, z+drift) + fade(2.7, 4.01, z+drift)
+    shade = .93 + .18*sin(u+z*3)*cos(3*u-2.7*z) + .07*sin(13*u+7*z)
+    grass_tone = mix(rgb('99805a'), rgb('91875a'), .5 + drift)
+    sand = mix(rgb('e2cba4'), rgb('c6b494'), .5+drift)
+    # Local occlusion at the posts and down the vegetated bank.
+    base = sqrt((((x+1.5) % 3) - 1.5)**2 + (z+.045)**2)
+    shade *= .5 + .5 * fade(.07, .35, base)
+    shade *= 1 - .24*fade(-.45, -1.3, z)
+    return mix(sand, grass_tone, grass) * shade
+
+
+def ground():
+    mesh = Mesh('Ground', 'Shore · sand & shell', .94)
+    sand_texture(mesh)
+    # Rows progress from the submerged foot of the cliff to the dune crest.
+    coast = (-4.28, -3.18, -2.71, -2.51, -2.06, -1.88, -1.28, -.96, -.47, -.25)
+    inland = (-1.17, -.94, -.61, -.29, -.13, .02, .17, .33, .52, .78, 1.1, 1.57,
+              2.15, 2.72, 3.12, 3.47, 3.83, 4.23, 4.7, 5.17, 5.7, 6.3, 6.86, 7.44, 8.15)
+    prev = []
+    count = 48
+    # Local variation is periodic in x, including the road's outer columns.
+    for j in range(len(coast) + len(inland)):
+        row = []
+        for i in range(count+1):
+            u, x = (i % count)*tau/count, (i-count/2)*6/count
+            x += .026 * sin(u*11) * cos(j*5)
+            irregular = .072*cos(u*4) + .056*sin(u*9) + .035*cos(u*19)
+            if j < len(coast):
+                depth = coast[j]
+                y = depth + (.065*sin(3*u+depth) + .033*cos(7*u-j)) * fade(-2.7, -1.4, depth)
+                shelf = .07*sin(2*u-depth*1.3) + .064*cos(u*14+j*2)
+                z = -1.29 + .197 * depth + irregular + shelf
+                color = mix(rgb('454646'), rgb('8b7c6a'), fade(-2.72, -2.18, depth))
+                color *= .96 + .22*sin(7*u+j) + .18*cos(u*17) + shelf
+            else:
+                z0 = inland[j-len(coast)]
+                z = z0 + irregular * fade(-.55, -1.18, z0) + .024*cos(u*9+j*3)
+                y, color = land(x, z), earth_tint(x, z)
+            row.append(mesh.point((x, y, z), color, ((x+3)/2, (z+y*.91)/2)))
+            if i and prev:
+                mesh.tri(prev[i-1], row[i-1], row[i])
+                mesh.tri(prev[i-1], row[i], prev[i])
+        prev = row
+    return mesh
+
+
+def stones():
+    mesh = Mesh('Rocks', 'Shale & cast concrete', .88)
+    rng = Random(101)
+    r, pick = rng.uniform, rng.choice
+    shale = [rgb(s) for s in ('766854', '827767', '565656', '706c61', 'a08d6f', '5c5754')]
+    chalk = [rgb(s) for s in ('b9ae98', 'b2a690', 'f3e6c7', '918579')]
+
+    def crag(x, y, z, w, h, d, color, n=6, detail=True):
+        theta = r(0, tau)
+        bend_x, bend_z = r(-.33, .33), r(-.2, .2)
+        pts = []
+        for j in range(n):
+            a = -tau * (j + r(-.14,.14)) / n
+            pts.append((r(.72, 1.15)*cos(a), r(.72, 1.15)*sin(a)))
+        rings = ((-.47, .86), (.52, 1), (.91, .72)) if detail else ((-.3, 1), (.81, .56))
+        prev = []
+        for t, radius in rings:
+            ring = []
+            for u, v in pts:
+                dx = w*(u*radius + bend_x*t + r(-.065, .065))
+                dz = d*(v*radius + bend_z*t + r(-.065, .065))
+                top = y+h*(t-.21*u+.17*v+r(-.17, .17))
+                lum = (.48+.52*fade(-.23,.9,t))*r(.82,1.2)
+                lum *= .52+.48*fade(-2.72,-2.32,top)
+                ring.append(mesh.point((x+cos(theta)*dx-sin(theta)*dz, top,
+                                        z+sin(theta)*dx+cos(theta)*dz), color*lum))
+            if prev:
+                mesh.bridge(prev, ring, True)
+            prev = ring
+        for j in range(2,n):
+            mesh.tri(ring[0], ring[j-1], ring[j], True)
+
+    # Chipped concrete footings. The bevel catches the sun just above grade.
+    silhouette = ((-.1,-.12),(-.12,-.094),(-.12,.097),(-.092,.12),
+                  (.1,.12),(.12,.095),(.12,-.086),(.09,-.12))
+    for x in (-3,0):
+        prev = []
+        for y, scale, tint in ((-.14, 1, '6e675d'), (.075, 1, 'adac9d'), (.085, .915, 'cdcabc')):
+            ring = [mesh.point((x+u*scale, y, -.045+v*scale), rgb(tint)*r(.9,1.08))
+                    for u, v in silhouette]
+            if prev:
+                mesh.bridge(prev, ring, True)
+            prev = ring
+        center = mesh.point((x,.085,-.045),rgb('767568'))
+        for j in range(len(ring)):
+            mesh.tri(center,ring[j-1],ring[j], True)
+    # Outcrops and loose rock are concentrated in faults near the cliff.
+    for i in range(7):
+        x, z = r(-3,3), r(-3.4,-1.32)
+        height = r(.29, 1.29)
+        for j in range(4):
+            w = r(.2,.81)
+            crag(x+r(-.47,.47), -2.89, z+r(-.54,.47), w, height*r(.52,1.35),
+                 w*r(.53,1.64), pick(shale), 7)
+    for i in range(22):
+        x, z = r(-3,3), r(-1.13,-.63)
+        w = r(.067,.38)
+        crag(x,land(x,z)-.14,z,w,w*r(.68,1.6)+.11,w*r(.6,1.2),pick(shale))
+    for i in range(130):
+        x, z = r(-3,3), r(-.89,5.32)
+        path = .48 < z < 3.67
+        w = r(.008,.036) if path else r(.029,.147)
+        crag(x,land(x,z)-.004,z,w,w*r(.36,.87),w*r(.46,1),
+             pick(pick((shale,chalk))), n=5, detail=False)
+    return mesh
