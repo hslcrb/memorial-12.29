@@ -674,7 +674,11 @@ def meadow(bank):
             return FRONT*cos(a) + SIDE*sin(a)
         centers = [(axis(t), (.008+h*.002)*(1-t*.63), stem*lum, t)
                    for t, lum in ((0,.23),(.36,.78),(.64,1.15),(.85,1.3),(1,1.48))]
-        sheet(reeds, centers, side(r(.22,1.46)), 0, h)
+        stem_angle = r(.22,1.46)
+        sheet(reeds, centers, side(stem_angle), 0, h)
+        # A reed seen edge-on used to lose its stem against the bright sky.
+        # Give its exposed section a perpendicular face with identical wind.
+        sheet(reeds, centers[2:], side(stem_angle+pi*.5), 0, h)
         for i in range(rng.randint(3,5)):
             angle = r(.13,2.86) + pi*i
             start = r(.07,.17) + i*.139
