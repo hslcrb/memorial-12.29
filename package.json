@@ -6,10 +6,10 @@
   "scripts": {
     "dev": "vite",
     "test": "node --test test/*.test.js",
-    "build": "vite build",
+    "build": "vite build && node scripts/journal.mjs",
     "preview": "vite preview",
     "check:browser": "node scripts/browser.mjs",
-    "art": "blender -b -t 3 -P art/coast.py && blender -b -t 3 -P art/air.py"
+    "art": "blender -b -t 3 --python-exit-code 1 -P art/coast.py && blender -b -t 3 --python-exit-code 1 -P art/air.py"
   },
   "dependencies": {
     "marked": "18.4.4",
