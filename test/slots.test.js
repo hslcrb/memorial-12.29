@@ -10,12 +10,12 @@ test("the same place has the same name from both directions", () => {
     anchors(1).map((a) => a.y),
   );
 });
-test("48 distinct wire crossings per section, 32 with cloth and 16 spare", () => {
+test("96 distinct wire crossings per section, 80 with cloth and 16 spare", () => {
   for (let s = -10; s <= 10; s++) {
     const list = anchors(s);
-    assert.equal(new Set(list.map(key)).size, 48);
-    assert.equal(new Set(list.map((a) => a.x + " " + a.y)).size, 48);
-    assert.equal(list.filter((a) => a.tied).length, 32);
+    assert.equal(new Set(list.map(key)).size, 96);
+    assert.equal(new Set(list.map((a) => a.x + " " + a.y)).size, 96);
+    assert.equal(list.filter((a) => a.tied).length, 80);
     for (const a of list) {
       assert.equal(segmentAt(a.x), s);
       const j = Math.round((a.y - 0.09) / 0.08);
@@ -26,7 +26,7 @@ test("48 distinct wire crossings per section, 32 with cloth and 16 spare", () =>
             2 * Math.round((((a.x - 6 * s) * 46) / 3 - (j % 2)) / 2),
         ) < 1e-6,
       );
-      assert.ok(a.y <= 1.38 && a.y >= 0.72);
+      assert.ok(a.y <= 1.38 && a.y >= 0.48);
     }
   }
 });

@@ -10,22 +10,26 @@ export function anchors(segment) {
     ((seed = Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const points = [];
   const occupied = new Set();
-  for (let slot = 0; slot < 48; slot++) {
+  for (let slot = 0; slot < 96; slot++) {
     let col, row, point;
     do {
       row =
-        slot < 32
-          ? slot % 2
-            ? 9 + Math.floor(random() * 6)
-            : 13 + Math.floor(random() * 4)
-          : 8 + Math.floor(random() * 9);
+        slot >= 48
+          ? 5 + Math.floor(random() * 12)
+          : slot < 32
+            ? slot % 2
+              ? 9 + Math.floor(random() * 6)
+              : 13 + Math.floor(random() * 4)
+            : 8 + Math.floor(random() * 9);
       const x =
-        (((slot < 32 ? slot : 2 * (slot - 32) + 0.5) +
-          0.5 +
-          (random() - 0.5) * 1.45) *
-          92) /
-          32 -
-        46;
+        slot >= 48
+          ? ((slot - 48 + random() * 1.8) * 92) / 48 - 46
+          : (((slot < 32 ? slot : 2 * (slot - 32) + 0.5) +
+              0.5 +
+              (random() - 0.5) * 1.45) *
+              92) /
+              32 -
+            46;
       col = 2 * Math.round((x - (row % 2)) / 2) + (row % 2);
       point = col + "," + row;
     } while (Math.abs(col) >= 46 || !col || occupied.has(point));
@@ -33,10 +37,10 @@ export function anchors(segment) {
     points.push({
       segment,
       slot,
-      tied: slot < 32,
+      tied: slot < 32 || slot >= 48,
       x: segment * 6 + (col * 3) / 46,
       y: 0.09 + row * 0.08,
-      length: 0.55 + random() * 0.38,
+      length: Math.min(0.33 + 0.08 * row, 0.56 + random() * 0.48),
       twist: random() - 0.5,
       seed: random(),
     });

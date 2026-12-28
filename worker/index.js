@@ -80,8 +80,8 @@ async function write(request, db, limiter) {
 
   const { segment, slot } = input ?? {};
   const color = typeof input?.color === 'string' ? input.color.toLowerCase() : '';
-  if (!validSegment(segment) || !Number.isInteger(slot) || slot < 0 || slot > 47
-    || !/^#[0-9a-f]{6}$/.test(color) || (slot < 32 && color !== SKY_BLUE)) {
+  if (!validSegment(segment) || !Number.isInteger(slot) || slot < 0 || slot > 95
+    || !/^#[0-9a-f]{6}$/.test(color) || ((slot < 32 || slot > 47) && color !== SKY_BLUE)) {
     return json({ error: 'invalid_ribbon' }, 400);
   }
   const message = typeof input.message === 'string' ? input.message.trim() : '';

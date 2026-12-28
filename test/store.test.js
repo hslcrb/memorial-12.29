@@ -99,7 +99,7 @@ test('기존 리본은 하늘색만, 새 리본은 여섯 자리 색상값을 �
   for (const invalid of [
     null, {}, [], { ...ribbon, segment: '-2' }, { ...ribbon, segment: -1000001 },
     { ...ribbon, segment: 1000001 }, { ...ribbon, segment: 0.1 }, { ...ribbon, slot: null },
-    { ...ribbon, slot: '0' }, { ...ribbon, slot: -1 }, { ...ribbon, slot: 48 },
+    { ...ribbon, slot: '0' }, { ...ribbon, slot: -1 }, { ...ribbon, slot: 96 }, { ...ribbon, slot: 48, color: "#ffffff" },
     { ...ribbon, slot: 0.5 }, { ...ribbon, slot: 31, color: '#ffffff' },
     { ...ribbon, slot: 32, color: 'white' }, { ...ribbon, slot: 32, color: '#fff' },
     { ...ribbon, slot: 32, color: '#00000z' }, { ...ribbon, color: ['#83cdf2'] },
@@ -111,6 +111,7 @@ test('기존 리본은 하늘색만, 새 리본은 여섯 자리 색상값을 �
   for (const entry of [
     { ...ribbon, segment: -1000000, slot: 31, color: '#83CDF2' },
     { ...ribbon, segment: 1000000, slot: 32, color: '#FF00AB' },
+    { ...ribbon, segment: 2, slot: 95, color: "#83cdf2" },
   ]) {
     const response = await post(entry);
     assert.equal(response.status, 201);
