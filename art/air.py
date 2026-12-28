@@ -89,31 +89,58 @@ def save(name,mat):
     return obj
 
 verts,tex,faces=[],[],[]
-# Two continuous fabric strips, gathered at a rolled hitch over the wire.
-def tail(u,t,side):
-    second=side<0
-    a=u*2-1
-    width=.016+.043*(1-exp(-t*13))
-    twist=.43*sin(9*t+side)+side*.26+t*.5
-    r=a*width
-    pleats=(.004*sin(3*pi*a+12*t)+.006*cos(a*pi-4*t))*(1-t*.6)
-    x=side*(.012+.092*sin(t*2.3)) + .036*t + cos(twist)*r
-    z=.051+.045*sin(t*pi)+.027*sin(10*t-1)*t+.19*t*t+side*.019+sin(twist)*r+pleats
-    y=-.054-t*(.78 if second else .93) + (.034*(1-abs(a))+.012*a*side)*t**9
-    return x,y,z
-grid(8,26,lambda u,t:tail(u,t,1),.09,1)
-grid(8,23,lambda u,t:tail(u,t,-1),0,.07)
-def loop(u,v):
-    a=v*2*pi
-    return ((u-.5)*.064+.009*sin(a),.044*cos(a)-.008,.045*sin(a)+.018)
-grid(6,16,loop,0,.07)
-def knot(u,v):
-    a=u*2*pi
-    r=.042+.006*sin(v*3*pi)+.004*cos(3*a+2*v)
-    return (r*cos(a),-.016-v*.053+.012*cos(a),.046+.8*r*sin(a))
-grid(18,8,knot,0,.06)
-ribbon=save('Ribbon',cloth)
-
+# Thin flat woven tape. The folded sections share the same physical width,
+# gathered in the hitch, then opening into two unequal free ends.
+ribbons = []
+for style in range(4):
+    phase = (.85, 3.68, 5.47, 2.26)[style]
+    full = (.047, .041, .053, .044)[style]
+    def tail(u, t, side):
+        a = u * 2 - 1
+        # One selvedge is caught more tightly. The ridge decays beyond the knot.
+        gather = exp(-22*t)
+        width = full*.5*(1-.64*gather)
+        r = a*width
+        short = side < 0
+        twist = (.22*sin(phase*2+t*13) + .33*sin(t*6.8+phase+side)
+                 + (.47+sin(phase*2.8)*.42)*t*sin(13*t+phase+side)
+                 + (1.53 if short else .55) * sin(t*4.45+phase)*t)
+        if short and style in [1, 2]:
+            twist += 2.72 * (1 + sin((t-.63)*4))*.5
+        ridge = (.004*sin(3*pi*a + side*.4 + t*27)*exp(-t*17)
+                 + .0022*cos(a*4.2 + t*12+phase)*(1-.5*t)
+                 + .0013*sin(t*54+phase+4*a)*exp(-t*3)
+                 + .00055*cos(8*a+11*t))
+        # Occasional transverse creases after folding and packing.
+        for j in range(3):
+            line = t-.2-j*.295-.09*sin(phase+2*j)-.024*a*cos(j+phase)
+            ridge += .0025*exp(-4300*line*line)
+        spread = (.032,.076,.048,.065)[style]
+        x = side*(.005 + spread*sin(t*1.63) + .014*sin(6.3*t+phase)*t)
+        x += .028*t*sin(phase+t*7+side)+.015*t*t+cos(twist)*r-sin(twist)*ridge
+        z = .026+.023*sin(t*pi)+.017*sin(12*t+phase+side)*t+.052*t*t
+        z += side*(.008+.016*t)+sin(twist)*r+cos(twist)*ridge
+        length = (.29,.39,.43,.27)[style] if short else (.54,.57,.48,.62)[style]
+        y = -.024-length*t + (.003*sin(phase+4*t)*a+.002*a*t)
+        y += (.0045*a*sin(phase)+.0011*sin(18*a+phase))*t**20
+        return x,y,z
+    grid(8,32,lambda u,t:tail(u,t,1),.09,1)
+    grid(6,22,lambda u,t:tail(u,t,-1),0,.07)
+    def loop(u,v):
+        a=(v-.5)*pi*1.68
+        strip=(u-.5)*(.014+.014*cos(a*.55))
+        radius=.014+.0028*cos(15*u+phase+2*v)
+        return (strip+.005*sin(a),radius*cos(a)-.006-.012*a*a/7,
+                (radius+.008)*sin(a)+.009-.003*a)
+    grid(8,12,loop,0,.024)
+    def knot(u,v):
+        a=(u-.5)*pi*2.3
+        r=.012+.0019*sin(v*3*pi+phase)+.0018*cos(3*a+2*v)
+        return (r*sin(a)+.005*(v-.5),-.012-v*.019+.004*sin(a+phase)+.003*a,.02+r*cos(a))
+    grid(14,6,knot,.03,.065)
+    ribbon=save('Ribbon' if style==0 else 'Ribbon'+str(style),cloth)
+    ribbon.location.x=style*.19
+    ribbons.append(ribbon)
 def dome(u,v):
     p=u*2*pi
     a=(v-.5)*pi
@@ -131,7 +158,7 @@ def ocean(u,v):
 grid(180,112,ocean)
 water=save('Ocean',sea)
 water.location.z=-2.7
-for ob in [water,atmosphere,ribbon]:
+for ob in [water,atmosphere,*ribbons]:
     ob.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(out/'air.glb'),export_format='GLB',
                          use_selection=True,export_animations=False,export_yup=True)
