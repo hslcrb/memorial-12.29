@@ -27,7 +27,8 @@
       <p id="guide" class="sr">
         화면을 끌어서 둘러보고 방향키로 걷습니다. 리본을 눌러 읽거나 쓰고, 빈
         철망을 눌러 리본을 답니다. Enter로 가까운 리본을 선택하고 N으로 새로
-        답니다. H로 이용 안내를 엽니다.
+        답니다. 여는 대괄호와 닫는 대괄호 키로 앞뒤 리본을 살펴봅니다. H로 이용
+        안내를 엽니다.
       </p>
       <button id="help" class="sr">이용 안내</button>
       <output id="status" aria-live="polite"></output>
@@ -94,15 +95,15 @@
         <button class="ok" id="review">다시 읽어보기</button>
       </form>
       <div id="read" hidden>
-        <blockquote dir="auto"></blockquote>
+        <blockquote id="word" dir="auto"></blockquote>
         <div id="confirm">
-          <p>이대로 공개하면 다시 고치거나 지울 수 없습니다.</p>
+          <p id="warning">이대로 공개하면 다시 고치거나 지울 수 없습니다.</p>
           <div class="actions">
-            <button id="back">고쳐 쓰기</button
+            <button id="back" aria-describedby="word warning">고쳐 쓰기</button
             ><button class="ok" id="save">글 남기기</button>
           </div>
         </div>
-        <button id="beside">곁에 리본 달기</button>
+        <button id="beside" aria-describedby="word">곁에 리본 달기</button>
       </div>
       <p role="alert" id="error"></p>
     </dialog>

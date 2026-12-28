@@ -66,7 +66,8 @@ async function start() {
     previous = 0,
     time = 0,
     season = 0;
-  let lastSection;
+  let lastSection,
+    dirty = true;
   async function reload() {
     const s = segmentAt(camera.position.x);
     const r = await fetch("/api/ribbons?from=" + (s - 8) + "&to=" + (s + 8), {
@@ -78,7 +79,10 @@ async function start() {
       if (!messages.has(key(entry))) changed = true;
       messages.set(key(entry), entry);
     }
-    if (changed) shore.refresh();
+    if (changed) {
+      shore.refresh();
+      dirty = true;
+    }
     for (const [id, m] of messages)
       if (Math.abs(m.segment - segmentAt(camera.position.x)) > 14)
         messages.delete(id);
@@ -98,6 +102,23 @@ async function start() {
       .filter((a) => a.tied || messages.has(key(a)))
       .sort((a, b) => d(a) - d(b))[0];
   }
+  let selected;
+  function stepAlongFence(direction) {
+    const list = shore
+      .spots()
+      .filter((a) => a.tied || messages.has(key(a)))
+      .sort((a, b) => a.x - b.x || a.y - b.y);
+    const index = list.findIndex((a) => selected && key(a) === key(selected));
+    selected = (index >= 0 && list[index + direction]) || nearest(false);
+    const point = selected;
+    camera.position.x = point.x;
+    camera.position.z = 1.25;
+    focus(point);
+    destination = null;
+    notify(
+      messages.get(key(point))?.message || "빈 하늘색 리본 · Enter로 글 남기기",
+    );
+  }
   function focus(a) {
     yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
     pitch = -Math.atan2(
@@ -109,6 +130,8 @@ async function start() {
     messages,
     nearest,
     onChange: (a) => {
+      dirty = true;
+      selected = a;
       shore.refresh();
       focus(a);
     },
@@ -136,6 +159,7 @@ async function start() {
     lastHover = 0,
     shown = false;
   canvas.onpointerdown = (e) => {
+    selected = null;
     canvas.setPointerCapture(e.pointerId);
     contacts.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: false });
     if (contacts.size > 1) for (const p of contacts.values()) p.moved = true;
@@ -209,6 +233,8 @@ async function start() {
   };
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onwheel = (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    selected = null;
     camera.position.x += clamp((e.deltaY + e.deltaX) * 0.003, -0.6, 0.6);
     destination = null;
     e.preventDefault();
@@ -225,7 +251,12 @@ async function start() {
     const k = e.key.toLowerCase();
     hint.hidden = true;
     if (k === "h" || k === "?") sheet.help();
-    if (k === "n" || k === "enter") sheet.open(nearest(k === "n"));
+    if (k === "[" || k === "]") stepAlongFence(k === "[" ? -1 : 1);
+    if (k === "enter") {
+      e.preventDefault();
+      sheet.open(selected || nearest(false));
+    }
+    if (k === "n") sheet.open(nearest(true, selected));
     if (/^[0-5]$/.test(k)) weatherMode.selectedIndex = Number(k);
     if (
       [
@@ -242,12 +273,14 @@ async function start() {
       ].includes(k)
     ) {
       e.preventDefault();
+      selected = null;
       keys.add(k);
       destination = null;
     }
   });
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
   addEventListener("blur", () => keys.clear());
+  let previousView;
   function frame(now) {
     const dt = Math.min(0.1, (now - previous) * 0.001);
     previous = now;
@@ -290,6 +323,22 @@ async function start() {
       sync();
       lastSection = section;
     }
+    // Keep the keyboard and pointer active without redrawing still frames.
+    const view = [
+      p.x,
+      p.z,
+      pitch,
+      yaw,
+      innerWidth,
+      innerHeight,
+      weatherMode.selectedIndex,
+    ].join(",");
+    if (still.checked && !dirty && previousView === view) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    dirty = false;
+    previousView = view;
     weather.update(
       time,
       weatherMode.selectedIndex

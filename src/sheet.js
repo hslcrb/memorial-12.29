@@ -152,7 +152,11 @@ export function makeSheet({ messages, nearest, onChange, reload, notify }) {
       } else throw new Error();
       onChange(place);
       dialog.close();
-      notify("리본에 글을 남겼습니다.");
+      notify(
+        r.status === 409
+          ? "이 자리에 같은 글이 이미 남아 있습니다."
+          : "리본에 글을 남겼습니다.",
+      );
     } catch {
       $("error").textContent =
         "저장 여부를 확인할 수 없습니다. 연결을 확인하고 같은 자리에서 다시 시도해 주세요.";

@@ -21,7 +21,7 @@ main,
   inset: 0;
   width: 100%;
   height: 100%;
-  touch-action: none;
+  touch-action: pinch-zoom;
   outline: 0;
   user-select: none;
 }
