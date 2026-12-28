@@ -2,6 +2,7 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { makeWeather } from "./weather.js";
 import { makeShore } from "./shore.js";
+import { sharedRibbons } from "./shared.js";
 import { makeSheet } from "./sheet.js";
 import { closestFree, segmentAt, key } from "./slots.js";
 
@@ -72,36 +73,19 @@ async function start() {
     previous = 0,
     time = 0,
     season = 0;
-  let lastSection,
-    dirty = true;
-  const loaded = new Set();
-  async function reload() {
-    const s = segmentAt(camera.position.x);
-    const r = await fetch("/api/ribbons?from=" + (s - 8) + "&to=" + (s + 8), {
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!r.ok) throw new Error();
-    let changed = false;
-    for (const entry of (await r.json()).ribbons) {
-      if (!messages.has(key(entry))) changed = true;
-      messages.set(key(entry), entry);
-    }
-    for (let i = s - 8; i <= s + 8; i++) loaded.add(i);
-    for (const i of loaded)
-      if (Math.abs(i - segmentAt(camera.position.x)) > 14) loaded.delete(i);
-    if (changed) {
+  let dirty = true;
+  const shared = sharedRibbons({
+    messages,
+    active: () => !document.hidden,
+    refresh() {
       shore.refresh();
       dirty = true;
-    }
-    for (const [id, m] of messages)
-      if (Math.abs(m.segment - segmentAt(camera.position.x)) > 14)
-        messages.delete(id);
-  }
-  function sync() {
-    reload().catch(() =>
-      notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800),
-    );
-  }
+    },
+    failed() {
+      if (!$("sheet").open)
+        notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800);
+    },
+  });
   function nearest(add, relative) {
     const x =
       relative?.x ?? camera.position.x + Math.sin(yaw) * camera.position.z;
@@ -149,8 +133,8 @@ async function start() {
       shore.refresh();
       focus(a);
     },
-    reload,
-    loaded,
+    reload: shared.reload,
+    loaded: shared.loaded,
     notify,
   });
   $("sheet").addEventListener("close", () => {
@@ -334,10 +318,7 @@ async function start() {
     camera.rotation.set(pitch, -yaw, 0, "YXZ");
     const section = segmentAt(p.x);
     shore.move(section);
-    if (lastSection === undefined || Math.abs(section - lastSection) > 3) {
-      sync();
-      lastSection = section;
-    }
+    shared.move(section);
     // Keep the keyboard and pointer active without redrawing still frames.
     const view = [
       p.x,
@@ -368,12 +349,9 @@ async function start() {
     }
     requestAnimationFrame(frame);
   }
-  setInterval(() => {
-    if (!document.hidden) sync();
-  }, 30000);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) sync();
-  });
+  setInterval(shared.poll, 10000);
+  document.addEventListener("visibilitychange", shared.poll);
+  addEventListener("online", shared.poll);
   requestAnimationFrame(frame);
 }
 start().catch((error) => {
