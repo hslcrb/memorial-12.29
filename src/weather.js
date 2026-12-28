@@ -202,7 +202,7 @@ export async function makeWeather(scene, air, camera) {
   const fill = new T.HemisphereLight(0xfff6f3, 0xe2c5b2, 1.8);
   scene.add(sky, ocean, sun, sun.target, fill);
   scene.fog = new T.FogExp2(0xffdebf, 0.037);
-  const haze = [0xffdfbf, 0xe9d5db, 0xc4e4f6, 0xd7e0e9, 0x81919e].map(
+  const haze = [0xdac9c1, 0xe9d5db, 0xc4e4f6, 0xd7e0e9, 0x81919e].map(
     (c) => new T.Color(c),
   );
   sun.castShadow = true;
@@ -238,7 +238,7 @@ export async function makeWeather(scene, air, camera) {
       sky.position.copy(camera.position);
       drops.visible = storm + snow > 0.001;
       scene.fog.color.copy(haze[start]).lerp(haze[end], mix);
-      scene.fog.density = 0.032 + snow * 0.029 + storm * 0.041;
+      scene.fog.density = 0.042 + snow * 0.029 + storm * 0.041;
       sun.position.set(camera.position.x + 6, 6.3, -10);
       sun.target.position.set(camera.position.x, 0, 0);
       sun.intensity = 2.28 + u.clearDay.value * 0.2 - 2.02 * (storm + snow);

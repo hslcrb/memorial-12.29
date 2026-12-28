@@ -40,13 +40,21 @@ function flutter(material, u, cloth) {
     if (cloth) {
       shader.fragmentShader = "varying vec2 weave;\n" + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+        float grazing=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
+        outgoingLight+=diffuseColor.rgb*(.18+.31*grazing)+.11*grazing*vec3(1.,.86,.64);
+        #include <opaque_fragment>
+      `,
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
         #include <color_fragment>
         float edge=min(weave.x,1.-weave.x);
         float hem=1.-smoothstep(.01,.039,edge);
-        float grain=.013*sin(weave.x*540.)+.017*sin(weave.y*3750.);
-        diffuseColor.rgb*=.89+grain+.15*hem+.075*sin(weave.x*6.28);
+        float grain=.009*sin(weave.x*540.)+.011*sin(weave.y*3750.);
+        diffuseColor.rgb*=1.05+grain+.24*hem+.07*sin(weave.x*6.28);
         if(weave.y>.09) diffuseColor.rgb*=.72+.28*smoothstep(.09,.22,weave.y);
       `,
       );
@@ -57,9 +65,10 @@ function flutter(material, u, cloth) {
 
 function inscription({ color, message }) {
   const canvas = document.createElement("canvas");
-  canvas.width = 192;
-  canvas.height = 1536;
+  canvas.width = 96;
+  canvas.height = 768;
   const ctx = canvas.getContext("2d");
+  ctx.scale(0.5, 0.5);
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, 192, 1536);
   const c = new T.Color(color);
@@ -99,6 +108,21 @@ function setPose(obj, a) {
 export function makeShore(scene, coast, air, u, messages) {
   // Models are centred at zero, so translating the parent cannot accumulate drift.
   const tiles = new Map();
+  // Below the full-resolution strip, carry the sand and the fence to the haze.
+  const base = new T.Mesh(
+    new T.BoxGeometry(430, 0.2, 155),
+    new T.MeshBasicMaterial({ color: 0xb69973 }),
+  );
+  base.position.set(0, -0.32, 76);
+  const far = new T.Mesh(
+    new T.BoxGeometry(154, 1.31, 0.045),
+    new T.MeshBasicMaterial({ color: 0x89aabb }),
+  );
+  const other = far.clone();
+  scene.add(base, far, other);
+  // Use a folded strip for each far-away ribbon, keeping its anchor and motion.
+  const distant = new T.PlaneGeometry(0.14, 0.81, 1, 5);
+  distant.translate(0.055, -0.41, 0.08);
   const prototype = air.getObjectByName("Ribbon");
   const satin = new T.MeshStandardMaterial({
     roughness: 0.48,
@@ -106,7 +130,7 @@ export function makeShore(scene, coast, air, u, messages) {
     side: T.DoubleSide,
   });
   const skyCloth = flutter(satin.clone(), u, true);
-  skyCloth.color.set(SKY);
+
   const depth = flutter(
     new T.MeshDepthMaterial({
       depthPacking: T.RGBADepthPacking,
@@ -140,7 +164,7 @@ export function makeShore(scene, coast, air, u, messages) {
           entry = messages.get(id);
         if (!entry && !a.tied) continue;
         setPose(dummy, a);
-        if (entry && Math.abs(a.segment - center) <= 2) {
+        if (entry && Math.abs(a.segment - center) <= 1) {
           if (writing.has(id)) continue;
           const mat = flutter(satin.clone(), u, true);
           mat.map = inscription(entry);
@@ -164,7 +188,7 @@ export function makeShore(scene, coast, air, u, messages) {
       batch.computeBoundingSphere();
     }
     for (const [id, m] of writing) {
-      if (Math.abs(Number(id.split(":")[0]) - center) > 2) {
+      if (Math.abs(Number(id.split(":")[0]) - center) > 1) {
         m.material.map.dispose();
         m.material.dispose();
         scene.remove(m);
@@ -172,10 +196,13 @@ export function makeShore(scene, coast, air, u, messages) {
       }
     }
   }
-  skyCloth.color.set(0xffffff);
+
   function move(segment) {
     if (center === segment) return false;
     center = segment;
+    base.position.x = 6 * center;
+    far.position.set(6 * center + 128, 0.72, -0.025);
+    other.position.set(6 * center - 128, 0.72, -0.025);
     for (const [i, g] of tiles)
       if (Math.abs(i - center) > 8) {
         g.getObjectByName("Blank").dispose();
@@ -200,7 +227,9 @@ export function makeShore(scene, coast, air, u, messages) {
         tiles.set(i, g);
       }
       for (const m of tiles.get(i).children) {
-        m.castShadow = near && m.name !== "Ground";
+        if (m.name === "Blank")
+          m.geometry = near ? prototype.geometry : distant;
+        m.castShadow = Math.abs(i - center) <= 1 && m.name !== "Ground";
         m.receiveShadow = near;
         if (m.name === "Wire" || m.name === "Grass")
           m.visible = Math.abs(i - center) <= 4;
