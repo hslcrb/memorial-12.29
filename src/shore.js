@@ -261,6 +261,19 @@ export function makeShore(scene, coast, air, u, messages) {
       )
         continue;
       setPose(dummy, a);
+      // The loop lies above the first sample on either moving tail.
+      v.set(0, -0.01, 0.024).applyMatrix4(dummy.matrix);
+      ray.closestPointToPoint(v, w);
+      const along = ray.origin.distanceTo(w);
+      const away = v.distanceTo(w);
+      if (
+        along > 0 &&
+        away < 0.054 + along * 0.006 &&
+        along + away * 2 < dist
+      ) {
+        best = a;
+        dist = along + away * 2;
+      }
       for (const side of [-1, 1])
         for (let j = 0; j <= 15; j++) {
           const t = j / 15;
