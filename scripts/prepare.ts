@@ -3,6 +3,7 @@ import { build, context } from "esbuild";
 export async function prepare(watch = false) {
   const opts = {
     entryPoints: ["src/contact.worker.ts"],
+    alias: { three: "three/src/Three.js" },
     bundle: true,
     minify: true,
     format: "esm" as const,
