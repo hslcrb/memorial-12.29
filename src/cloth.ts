@@ -327,6 +327,45 @@ export function folded<M extends T.Material>(
       `,
         )
         .replace(
+          "#include <lights_fragment_begin>",
+          `
+        float light=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow shade=directionalLightShadows[0];
+          if(shade.shadowIntensity > .001){
+            vec4 coord=vDirectionalShadowCoord[0];
+            #ifdef SHADOWMAP_TYPE_BASIC
+              // The 512px map on entry-level hardware covers more than
+              // half a ribbon per texel. Filter comparisons, never depth.
+              vec3 uvz=coord.xyz/coord.w;
+              if(all(greaterThanEqual(uvz, vec3(0.))) && all(lessThanEqual(uvz, vec3(1.)))){
+                vec2 cell=uvz.xy*shade.shadowMapSize-.5;
+                vec2 f=fract(cell);
+                vec2 texel=1./shade.shadowMapSize;
+                vec2 corner=(floor(cell)+.5)*texel;
+                vec4 depth=vec4(
+                  textureLod(directionalShadowMap[0],corner,0.).r,
+                  textureLod(directionalShadowMap[0],corner+vec2(texel.x,0.),0.).r,
+                  textureLod(directionalShadowMap[0],corner+vec2(0.,texel.y),0.).r,
+                  textureLod(directionalShadowMap[0],corner+texel,0.).r);
+                vec4 pass=step(vec4(uvz.z+shade.shadowBias),depth);
+                vec2 row=mix(pass.xz,pass.yw,f.x);
+                light=mix(1.,mix(row.x,row.y,f.y),shade.shadowIntensity*.79);
+              }
+            #else
+              light=getShadow(directionalShadowMap[0],shade.shadowMapSize,
+                shade.shadowIntensity,shade.shadowBias,shade.shadowRadius,coord);
+            #endif
+          }
+        #endif
+        // The shore has a single shadow-casting sun. Reuse its visibility
+        // for the surface and transmitted light instead of sampling twice.
+        #define getShadow(mapArg,sizeArg,amountArg,biasArg,radiusArg,coordArg) light
+        #include <lights_fragment_begin>
+        #undef getShadow
+      `,
+        )
+        .replace(
           "#include <opaque_fragment>",
           `
         vec3 view=normalize(vViewPosition);
@@ -336,12 +375,6 @@ export function folded<M extends T.Material>(
         float transmission=max(0.,dot(normal,through));
         float skyward=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
         float sun=1.-.86*rain-.68*snow;
-        float light=1.;
-        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-          DirectionalLightShadow shade=directionalLightShadows[0];
-          light=getShadow(directionalShadowMap[0],shade.shadowMapSize,
-            shade.shadowIntensity,shade.shadowBias,shade.shadowRadius,vDirectionalShadowCoord[0]);
-        #endif
         // Thin dyed cloth transmits warm light. Keep grazing glints broad
         // and tinted, particularly on edge-on strips viewed from the path.
         float openSky=.82+.18*skyward;
