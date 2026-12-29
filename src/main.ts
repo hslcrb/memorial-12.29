@@ -282,7 +282,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
   const weatherMode = $("weather");
   if (trial) {
     still.checked = false;
-    weatherMode.selectedIndex = 5;
+    weatherMode.selectedIndex = trial.mode;
   }
   function ray(x: number, y: number) {
     raycast.setFromCamera(
@@ -594,6 +594,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       weather.invalidate();
     dirty = poseReady = false;
     previousView = view;
+    if (trial) weatherMode.selectedIndex = trial.mode;
     weather.update(
       time,
       season,
@@ -614,6 +615,9 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       canvas.width,
       canvas.height,
       shore.occupied(),
+      weather.u.night.value,
+      weather.u.snow.value,
+      weather.u.rain.value,
     );
     if (!shown) {
       $("loading").style.opacity = "0";
