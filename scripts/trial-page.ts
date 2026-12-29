@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import { existsSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "./preview.ts";
+import { readPhoneReport } from "./phone-report.ts";
 const site = await preview();
 const browser = await chromium.launch({
   executablePath:
@@ -63,10 +64,19 @@ try {
     assert.equal(await page.locator("#place").getAttribute("data-level"), "2");
     await page.keyboard.press("n");
     assert.equal(await page.locator("dialog[open]").count(), 0);
-    await page
-      .getByRole("heading", { name: "측정 결과" })
-      .waitFor({ timeout: 240000 });
-    await page.locator("summary").click();
+    const file = await readPhoneReport(page);
+    console.log(JSON.stringify({ mode: "software Chromium touch", ...file }));
+    assert.equal(await page.locator(".phone-overview tbody tr").count(), 3);
+    assert.equal(await page.locator("details").count(), 3);
+    await shot("overview");
+    for (const summary of await page.locator("summary").all())
+      await summary.click();
+    const saved = page.waitForEvent("download");
+    await page.locator(".phone-save").tap();
+    const download = await saved;
+    assert.equal(await download.failure(), null);
+    assert.equal(download.suggestedFilename(), "memorial-1229-phone.json");
+    if (output) await download.saveAs(output + "/software-report.json");
     const summary = await page.locator("main").innerText();
     console.log(summary);
     assert.match(summary, /576장/);
