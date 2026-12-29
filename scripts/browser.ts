@@ -61,13 +61,15 @@ try {
     ["3", "clear"],
     ["4", "snow"],
     ["5", "rain"],
+    ["6", "winter-night"],
+    ["7", "night-snow"],
     ["1", "evening"],
   ]) {
     await p.keyboard.press(k);
     await p.waitForTimeout(180);
     await shot(p, name);
   }
-  console.log("five weather modes");
+  console.log("seven weather modes");
   await p.mouse.click(264, 435);
   assert.equal(await p.locator("#title").textContent(), "리본에 글 남기기");
   assert.equal(await p.locator("#colors").isHidden(), true);

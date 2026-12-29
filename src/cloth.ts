@@ -251,7 +251,11 @@ vec3 clothNormal(vec4 pivot,vec4 rotation,vec3 source){
 export function folded<M extends T.Material>(
   material: M,
   poses: Presentation,
-  u: { rain: T.IUniform<number>; snow: T.IUniform<number> },
+  u: {
+    rain: T.IUniform<number>;
+    snow: T.IUniform<number>;
+    night?: T.IUniform<number>;
+  },
   atlas?: { texture: T.IUniform<T.DataArrayTexture>; fibres: T.DataTexture },
 ) {
   material.customProgramCacheKey = () => "cloth-frame-v4";
@@ -265,6 +269,7 @@ export function folded<M extends T.Material>(
     shader.uniforms.poseMix = poses.fraction;
     shader.uniforms.rain = u.rain;
     shader.uniforms.snow = u.snow;
+    shader.uniforms.night = u.night ?? { value: 0 };
     shader.vertexShader =
       transform +
       shader.vertexShader
@@ -306,7 +311,7 @@ export function folded<M extends T.Material>(
       );
     shader.fragmentShader =
       inkHeader +
-      "\nvarying vec2 threadUv; uniform sampler2D fibres; uniform float rain,snow;\n" +
+      "\nvarying vec2 threadUv; uniform sampler2D fibres; uniform float rain,snow,night;\n" +
       shader.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -374,15 +379,15 @@ export function folded<M extends T.Material>(
         vec3 through = mat3(viewMatrix)*normalize(vec3(-.47,-.35,1.));
         float transmission=max(0.,dot(normal,through));
         float skyward=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
-        float sun=1.-.86*rain-.68*snow;
+        float sun=(1.-.86*rain-.68*snow)*(1.-night);
         // Thin dyed cloth transmits warm light. Keep grazing glints broad
         // and tinted, particularly on edge-on strips viewed from the path.
         float openSky=.82+.18*skyward;
-        float scatter=(.23+.44*sun*transmission)*(.53+.47*light);
+        float scatter=(.23+.44*sun*transmission)*(.53+.47*light)*(1.-.77*night);
         outgoingLight*=vec3(.56,.70,.81)*openSky*(.76+.24*light);
         outgoingLight+=diffuseColor.rgb*mix(vec3(.69,.80,.95),vec3(1.15,1.,.89),sun)*scatter;
         outgoingLight+=mix(diffuseColor.rgb,vec3(.95,.93,.89),.36)
-                     *(.028+.075*sun)*grazing*grazing*(.65+.35*light);
+                     *(.028+.075*sun)*grazing*grazing*(.65+.35*light)*(1.-.48*night);
         #include <opaque_fragment>
       `,
         );

@@ -284,7 +284,6 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     still.checked = false;
     weatherMode.selectedIndex = 5;
   }
-  const weatherTimes = [0, 0, 191, 276, 416, 508];
   function ray(x: number, y: number) {
     raycast.setFromCamera(
       cursor.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
@@ -511,7 +510,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       sheet.open(selected || nearest(false));
     }
     if (k === "n") sheet.open(nearest(true, selected));
-    if (/^[0-5]$/.test(k)) weatherMode.selectedIndex = Number(k);
+    if (/^[0-7]$/.test(k)) weatherMode.selectedIndex = Number(k);
     if (
       [
         "w",
@@ -597,10 +596,10 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     previousView = view;
     weather.update(
       time,
-      weatherMode.selectedIndex
-        ? weatherTimes[weatherMode.selectedIndex]
-        : season,
+      season,
       trial?.gust ?? 0,
+      weatherMode.selectedIndex,
+      still.checked,
     );
     if (!shore.animate(p.x, camera)) {
       schedule();
