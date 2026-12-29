@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { preview } from "./preview.ts";
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
-const local = await preview();
+
 const tag = process.env.CAPTURE ?? ".cache/raster";
 mkdirSync(tag, { recursive: true });
 const bundle = await build({
@@ -13,6 +13,7 @@ const bundle = await build({
   minify: true,
   write: false,
 });
+const local = await preview();
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROMIUM ||
@@ -36,6 +37,7 @@ try {
   const errors: string[] = [];
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => {
+    if (m.text().startsWith("Lighting")) console.log(m.text());
     if (m.type() === "error") errors.push(m.text().slice(0, 1500));
   });
   await p.route("**/*", (r) =>
@@ -79,13 +81,21 @@ try {
       if (errors.length) throw Error(errors.join("\n"));
       if (image)
         writeFileSync(
-          tag + "/" + mode + ".png",
+          tag +
+            "/" +
+            mode +
+            (pass === "all" ? "" : "-" + pass.replace(/[^a-z0-9]+/gi, "_")) +
+            ".png",
           Buffer.from(image.split(",")[1], "base64"),
         );
       return v;
     };
-    for (const name of ["shadow", "all", "all"])
-      await draw(name, name === "all");
+    console.log("first draw", (await draw("shadow")).ms);
+    await draw("all");
+    await draw("all", true);
+    if (process.env.LAYERS)
+      for (const pass of ["ribbons", "Sky,Winter sky", "precip"])
+        await draw(pass, true);
     const n = Number(process.env.RUNS ?? 5);
     for (let i = 0; i < n; i++) {
       for (const pass of i % 2 ? [...passes].reverse() : passes) {
