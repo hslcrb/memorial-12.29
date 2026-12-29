@@ -1,5 +1,5 @@
 import type { Anchor } from "./slots.ts";
-import type { Pattern, PoseTexture, PoseBuffer } from "./cloth.ts";
+import { loom, type Pattern, type PoseBuffer } from "./cloth.ts";
 export type Layout = { spots: Anchor[]; center: number };
 export type PoseReply = { revision: number; buffer: PoseBuffer };
 export type PoseRequest = PoseReply &
@@ -10,16 +10,23 @@ export type PoseRequest = PoseReply &
   };
 import { profiles, createContacts } from "./contact.ts";
 
-// Two pose buffers, one queued task at most. The renderer keeps the last
-// complete, contact-resolved pose for hit tests while the next is in flight.
+// Two resident poses for display, plus a transfer buffer for the one job
+// in flight. Swap the sampler bindings rather than re-uploading both poses.
 export function simulation(
   patterns: Pattern[],
-  texture: PoseTexture,
   invalidate: () => void,
   compact: boolean,
 ) {
   const shapes = profiles(patterns);
-  let other = new Float32Array(texture.image.data.length);
+  const current = { value: loom().texture };
+  const prior = { value: loom().texture };
+  const fraction = { value: 1 };
+  let other = new Float32Array(current.value.image.data.length);
+  let clock = -1,
+    received = -1,
+    interval = 0,
+    firstSlice = 0;
+  let reset = true;
   let worker: Worker | null = null,
     local: ReturnType<typeof createContacts> | undefined,
     busy = false,
@@ -40,7 +47,8 @@ export function simulation(
     worker = null;
     busy = false;
     sent = finished = -1;
-    other = new Float32Array(texture.image.data.length);
+    other = new Float32Array(current.value.image.data.length);
+    reset = true;
     local = createContacts(shapes);
     invalidate();
   }
@@ -75,16 +83,39 @@ export function simulation(
   function advance(time: number, wind: number) {
     if (!arrangement) return false;
     let changed = false;
+    // Use the same clock as the solver. A paused clock freezes the mix.
+    const elapsed = clock < 0 ? 0 : time - clock;
+    clock = time;
+    if (interval > 0)
+      fraction.value = Math.min(
+        1,
+        Math.max(0, (time - received + firstSlice) / interval),
+      );
     function exchange() {
       // A handoff can race a worker reply. Keep the last step of the
       // currently drawn span, so retained cloth does not skip a sweep.
       // Never apply the reply to a different occupant of a recycled row.
       if (finished < 0 || (finished !== revision && finished !== drawn)) return;
-      const previous = texture.image.data;
-      texture.image.data = other;
-      other = previous;
-      texture.needsUpdate = true;
+      const target = prior.value;
+      prior.value = current.value;
+      current.value = target;
+      const spare = target.image.data;
+      target.image.data = other;
+      other = spare;
+      target.needsUpdate = true;
       changed = drawn !== finished;
+      // Submit the first display slice immediately. At 60 Hz, a pose
+      // arriving every three frames is shown at 1/3, 2/3, 1. No backlog
+      // after a stall, no mixing a recycled address with its old owner.
+      const gap = time - received;
+      interval =
+        changed || reset || elapsed <= 0 || gap <= elapsed || gap > 2 / rate
+          ? 0
+          : gap;
+      firstSlice = elapsed;
+      fraction.value = interval > 0 ? Math.min(1, elapsed / interval) : 1;
+      received = time;
+      reset = false;
       drawn = finished;
       finished = -1;
     }
@@ -122,5 +153,17 @@ export function simulation(
     }
     return changed;
   }
-  return { arrange, advance, setBudget, dispose: () => worker?.terminate() };
+  return {
+    arrange,
+    advance,
+    setBudget,
+    current,
+    prior,
+    fraction,
+    dispose() {
+      worker?.terminate();
+      current.value.dispose();
+      prior.value.dispose();
+    },
+  };
 }

@@ -136,8 +136,7 @@ test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", 
     terminate() {}
   }
   Reflect.set(globalThis, "Worker", MockWorker);
-  const { texture } = loom();
-  const cloth = simulation(patterns, texture, () => signals++, true);
+  const cloth = simulation(patterns, () => signals++, true);
   const complete = (n: number) => {
     const task = jobs.shift();
     assert.ok(task);
@@ -153,14 +152,14 @@ test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", 
   cloth.arrange(there, 3);
   for (let i = 1; i <= 40; i++) cloth.advance(i / 60, 0.78);
   assert.equal(jobs.length, 1);
-  assert.equal(texture.image.data[0], 0);
+  assert.equal(cloth.current.value.image.data[0], 0);
   complete(1);
   assert.equal(cloth.advance(1, 0.78), false);
   assert.equal(jobs[0].center, 3);
-  assert.equal(texture.image.data[0], 0);
+  assert.equal(cloth.current.value.image.data[0], 0);
   complete(2);
   assert.equal(cloth.advance(1, 0.78), true);
-  assert.equal(texture.image.data[0], 2);
+  assert.equal(cloth.current.value.image.data[0], 2);
   assert.equal(signals, 2);
   cloth.arrange(there.slice(), 3);
   cloth.advance(1.01, 0.78);
@@ -169,10 +168,10 @@ test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", 
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].patterns, null);
   assert.equal(jobs[0].spots, undefined);
-  assert.equal(texture.image.data[0], 2);
+  assert.equal(cloth.current.value.image.data[0], 2);
   complete(3);
   assert.equal(cloth.advance(1.05, 0.78), false);
-  assert.equal(texture.image.data[0], 3);
+  assert.equal(cloth.current.value.image.data[0], 3);
   // The solver guarantees separation of consecutive samples. A layout
   // change while the current reply is in flight may not skip that sample
   // for the common span, even if a new row needs to wait before showing.
@@ -184,13 +183,13 @@ test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", 
   cloth.arrange([...there, ...anchors(4)], 4);
   complete(4);
   assert.equal(cloth.advance(1.12, 0.78), false);
-  assert.equal(texture.image.data[0], 4);
+  assert.equal(cloth.current.value.image.data[0], 4);
   assert.equal(jobs[0].center, 4);
   complete(5);
   assert.equal(cloth.advance(1.12, 0.78), true);
-  assert.equal(texture.image.data[0], 5);
+  assert.equal(cloth.current.value.image.data[0], 5);
   background!.onerror();
   assert.equal(cloth.advance(1.12, 0.78), false);
-  assert.ok(texture.image.data.every(Number.isFinite));
-  assert.ok(texture.image.data[3] > 0.8);
+  assert.ok(cloth.current.value.image.data.every(Number.isFinite));
+  assert.ok(cloth.current.value.image.data[3] > 0.8);
 });

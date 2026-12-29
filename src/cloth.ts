@@ -212,20 +212,45 @@ export function loom() {
   return { data, texture: texture as PoseTexture };
 }
 
+export interface Presentation {
+  current: T.IUniform<PoseTexture>;
+  prior: T.IUniform<PoseTexture>;
+  fraction: T.IUniform<number>;
+}
+
+// The linear path certified by the independent swept-face tests is the
+// line between the final *vertices*. Mixing rotations would take an arc.
 const transform = `
 attribute float seam,cutWidth;
 attribute vec4 peg;
-uniform highp sampler2D spines;
+uniform highp sampler2D spines,priorSpines;
+uniform float poseMix;
 vec3 turn(vec4 q,vec3 v){
   return v+2.*cross(q.xyz, cross(q.xyz,v)+q.w*v);
 }
-vec4 frameAt(int n){return texelFetch(spines,ivec2(2*int(seam)+n,int(peg.w)),0);}
+vec4 sampleRow(highp sampler2D pose,int n){
+  return texelFetch(pose,ivec2(2*int(seam)+n,int(peg.w)),0);
+}
+vec3 clothVertex(vec4 pivot,vec4 rotation){
+  vec3 section=turn(rotation,position*abs(cutWidth));
+  if(seam>0.) section.z*=pivot.w;
+  return pivot.xyz+section;
+}
+vec3 clothNormal(vec4 pivot,vec4 rotation,vec3 source){
+  vec3 n=turn(rotation,source);
+  if(seam>0.){
+    float station=seam>25. ? seam-26. : seam-1.;
+    n.xy*=mix(sqrt(pivot.w),pivot.w,smoothstep(1.,4.,station));
+    n=normalize(n);
+  }
+  return n;
+}
 `;
 
 // Identical cross sections drive the colour and shadow passes.
 export function folded<M extends T.Material>(
   material: M,
-  texture: PoseTexture,
+  poses: Presentation,
   u: { rain: T.IUniform<number>; snow: T.IUniform<number> },
   atlas?: { texture: T.IUniform<T.DataArrayTexture>; fibres: T.DataTexture },
 ) {
@@ -235,7 +260,9 @@ export function folded<M extends T.Material>(
       shader.uniforms.writing = atlas.texture;
       shader.uniforms.fibres = { value: atlas.fibres };
     }
-    shader.uniforms.spines = { value: texture };
+    shader.uniforms.spines = poses.current;
+    shader.uniforms.priorSpines = poses.prior;
+    shader.uniforms.poseMix = poses.fraction;
     shader.uniforms.rain = u.rain;
     shader.uniforms.snow = u.snow;
     shader.vertexShader =
@@ -245,22 +272,23 @@ export function folded<M extends T.Material>(
           "#include <beginnormal_vertex>",
           `
         #include <beginnormal_vertex>
-        objectNormal=turn(frameAt(1),objectNormal);
-        if(seam>0.){
-          float squeeze = frameAt(0).w;
-          float station = seam>25. ? seam-26. : seam-1.;
-          objectNormal.xy *= mix(sqrt(squeeze),squeeze,smoothstep(1.,4.,station));
-          objectNormal = normalize(objectNormal);
+        vec3 faceNow=clothNormal(sampleRow(spines,0),sampleRow(spines,1),objectNormal);
+        if(poseMix<1. && seam>0.){
+          vec3 before=clothNormal(sampleRow(priorSpines,0),sampleRow(priorSpines,1),objectNormal);
+          faceNow=mix(before,faceNow,poseMix);
         }
+        objectNormal=faceNow;
       `,
         )
         .replace(
           "#include <begin_vertex>",
           `
-        vec4 pivot=frameAt(0);
-        vec3 section=turn(frameAt(1),position*abs(cutWidth));
-        if(seam>0.)section.z*=pivot.w;
-        vec3 transformed=peg.xyz+pivot.xyz+section;
+        vec3 pointNow=clothVertex(sampleRow(spines,0),sampleRow(spines,1));
+        if(poseMix<1. && seam>0.){
+          vec3 before=clothVertex(sampleRow(priorSpines,0),sampleRow(priorSpines,1));
+          pointNow=mix(before,pointNow,poseMix);
+        }
+        vec3 transformed=peg.xyz+pointNow;
       `,
         );
     if (!atlas) return;
