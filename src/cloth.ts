@@ -227,11 +227,14 @@ export function folded<M extends T.Material>(
   material: M,
   texture: PoseTexture,
   u: { rain: T.IUniform<number>; snow: T.IUniform<number> },
-  atlas?: { texture: T.IUniform<T.DataArrayTexture> },
+  atlas?: { texture: T.IUniform<T.DataArrayTexture>; fibres: T.DataTexture },
 ) {
-  material.customProgramCacheKey = () => "cloth-frame-v3";
+  material.customProgramCacheKey = () => "cloth-frame-v4";
   material.onBeforeCompile = (shader) => {
-    if (atlas) shader.uniforms.writing = atlas.texture;
+    if (atlas) {
+      shader.uniforms.writing = atlas.texture;
+      shader.uniforms.fibres = { value: atlas.fibres };
+    }
     shader.uniforms.spines = { value: texture };
     shader.uniforms.rain = u.rain;
     shader.uniforms.snow = u.snow;
@@ -243,6 +246,12 @@ export function folded<M extends T.Material>(
           `
         #include <beginnormal_vertex>
         objectNormal=turn(frameAt(1),objectNormal);
+        if(seam>0.){
+          float squeeze = frameAt(0).w;
+          float station = seam>25. ? seam-26. : seam-1.;
+          objectNormal.xy *= mix(sqrt(squeeze),squeeze,smoothstep(1.,4.,station));
+          objectNormal = normalize(objectNormal);
+        }
       `,
         )
         .replace(
@@ -254,52 +263,65 @@ export function folded<M extends T.Material>(
         vec3 transformed=peg.xyz+pivot.xyz+section;
       `,
         );
+    if (!atlas) return;
     shader.vertexShader =
-      "varying vec2 weave; flat varying float writtenRow;\n" +
+      "varying vec2 threadUv; varying vec2 weave; flat varying float writtenRow;\n" +
       shader.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nweave=uv;writtenRow=cutWidth<0.?peg.w:-1.;",
+        `#include <uv_vertex>
+        weave=uv;
+        writtenRow=cutWidth<0.?peg.w:-1.;
+        // Original UV bands are .001-.009 for the knot, .02-.08 for
+        // the short tail and .1-1 for the longer writing surface.
+        float runs=seam<.5 ? (uv.y-.001)*145. : seam<25.5 ? (uv.y-.1)*5.9 : (uv.y-.02)*52.;
+        threadUv=vec2(uv.x,runs)+fract(peg.xy*vec2(7.2,16.37));`,
       );
     shader.fragmentShader =
       inkHeader +
-      "\nuniform float rain,snow;\n" +
+      "\nvarying vec2 threadUv; uniform sampler2D fibres; uniform float rain,snow;\n" +
       shader.fragmentShader
         .replace(
           "#include <color_fragment>",
           `
         #include <color_fragment>
-        ${inkFragment}
-        float border=min(weave.x,1.-weave.x);
-        float band=1.-smoothstep(.008,.036,border);
+        float fibre = texture(fibres,threadUv).r-.5;
+        float edge = min(weave.x,1.-weave.x);
+        float pixel = max(fwidth(weave.x),.001);
+        float bound = 1.-smoothstep(.012,.032+pixel,edge);
+        float piping = 1.-smoothstep(.004,.012+pixel,abs(edge-.036));
+        float detail = 1.-smoothstep(.035,.19,pixel);
         float s=weave.y>.09?(weave.y-.1)/.9:(weave.y-.02)/.06;
-        float line=s*1460.;
-        float rib=cos(line)*.056*(1.-smoothstep(.7,3.,fwidth(line)));
-        float valley=.76+.24*smoothstep(-.05,.16,s);
-        diffuseColor.rgb*=valley*(1.+rib-.16*band-.13*rain);
+        float throat = smoothstep(.0,.19,s);
+        float fold = weave.y<.015 ? .89 : mix(.69,1.,throat);
+        float stitch=(.085*piping-.17*bound)*detail;
+        diffuseColor.rgb*=fold*(1.+stitch+.82*fibre-.115*rain);
+        ${inkFragment}
       `,
         )
         .replace(
           "#include <opaque_fragment>",
           `
         vec3 view=normalize(vViewPosition);
-        float grazing=pow(1.-clamp(abs(dot(normal,view)),0.,1.),3.);
-        vec3 backlight=mat3(viewMatrix)*normalize(vec3(-.47,-.33,1.));
-        float passThrough=max(0.,dot(normal,backlight));
-        float woven=pow(max(0.,dot(normal,normalize(view+backlight))),27.);
-        float directSun=1.-.84*rain-.65*snow;
+        float facing=clamp(abs(dot(normal,view)),0.,1.);
+        float grazing=1.-facing;
+        vec3 through = mat3(viewMatrix)*normalize(vec3(-.47,-.35,1.));
+        float transmission=max(0.,dot(normal,through));
+        float skyward=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
+        float sun=1.-.86*rain-.68*snow;
         float light=1.;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           DirectionalLightShadow shade=directionalLightShadows[0];
           light=getShadow(directionalShadowMap[0],shade.shadowMapSize,
             shade.shadowIntensity,shade.shadowBias,shade.shadowRadius,vDirectionalShadowCoord[0]);
         #endif
-        float skyward=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
-        light=mix(.6,light,directSun);
-        float rim=(.4+.6*light)*directSun*(.19*woven+.13*grazing);
-        outgoingLight*=vec3(.55,.71,.85)*(.85+.28*skyward);
-        outgoingLight+=diffuseColor.rgb*(.23+.37*passThrough*passThrough)*(.30+.70*directSun)*(.62+.38*light);
-        outgoingLight*=.77+.23*light;
-        outgoingLight+=vec3(.95,.91,.85)*rim;
+        // Thin dyed cloth transmits warm light. Keep grazing glints broad
+        // and tinted, particularly on edge-on strips viewed from the path.
+        float openSky=.82+.18*skyward;
+        float scatter=(.23+.44*sun*transmission)*(.53+.47*light);
+        outgoingLight*=vec3(.56,.70,.81)*openSky*(.76+.24*light);
+        outgoingLight+=diffuseColor.rgb*mix(vec3(.69,.80,.95),vec3(1.15,1.,.89),sun)*scatter;
+        outgoingLight+=mix(diffuseColor.rgb,vec3(.95,.93,.89),.36)
+                     *(.028+.075*sun)*grazing*grazing*(.65+.35*light);
         #include <opaque_fragment>
       `,
         );

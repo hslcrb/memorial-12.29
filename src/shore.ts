@@ -14,6 +14,7 @@ import {
 } from "./slots.ts";
 import { cutPattern, makeTie, loom, folded, styleOf, ROWS } from "./cloth.ts";
 
+import { weaveMap } from "./weave.ts";
 import { makeAtlas } from "./inscription.ts";
 import { simulation } from "./simulation.ts";
 import { simplifyPattern } from "./mobile-weave.ts";
@@ -132,7 +133,7 @@ export function makeShore(
   });
   if (compact) patterns.forEach(simplifyPattern);
   const { texture } = loom();
-  const atlas = makeAtlas(),
+  const atlas = { ...makeAtlas(), fibres: weaveMap() },
     physics = simulation(patterns, texture, invalidate, compact);
   physics.setBudget(initialBudget);
   let data = texture.image.data,
@@ -148,7 +149,7 @@ export function makeShore(
           vertexColors: true,
         })
       : new T.MeshStandardMaterial({
-          roughness: 0.68,
+          roughness: 0.85,
           metalness: 0,
           side: T.DoubleSide,
           vertexColors: true,
@@ -581,6 +582,7 @@ export function makeShore(
     physics.dispose();
     texture.dispose();
     atlas.texture.value.dispose();
+    atlas.fibres.dispose();
     depth.dispose();
     for (const span of tiles.values()) span.light.dispose();
     for (const group of pool) for (const mesh of group) mesh.geometry.dispose();
