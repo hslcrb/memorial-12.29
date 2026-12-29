@@ -38,11 +38,18 @@ const original = dense.map((p, i) => {
 });
 const mid = segmentAt(center);
 const layouts = [mid - 1, mid, mid + 1].map((id) => {
-  const list = [id - 1, id, id + 1].flatMap((i) =>
-    anchors(i)
+  const list = [id - 1, id, id + 1].flatMap((i) => {
+    // As in shore.refresh, give each texture row its spatial rank while
+    // iterating the strands in their original order within each span.
+    const rows = anchors(i);
+    rows
+      .slice()
       .sort((a, b) => a.x - b.x)
-      .map((a, slot) => ({ ...a, slot })),
-  );
+      .forEach((row, rank) => {
+        row.slot = rank;
+      });
+    return rows;
+  });
   console.log({
     id,
     ties: list.length,
