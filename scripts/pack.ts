@@ -1,3 +1,10 @@
+import { copyFileSync, renameSync, rmSync, existsSync } from "node:fs";
+if (!existsSync("out/index.html") || !existsSync("out/development/index.html"))
+  throw Error("Incomplete Next export");
+rmSync("dist", { recursive: true, force: true });
+renameSync("out", "dist");
+copyFileSync("LICENSES/three.txt", "dist/three-license.txt");
+copyFileSync("LICENSES/NanumPenScript.txt", "dist/pen-license.txt");
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
 for (const name of ["air", "coast"]) {
