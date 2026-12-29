@@ -59,31 +59,27 @@ export function profiles(patterns: Pattern[]) {
     const sections: number[][] = Array.from({ length: ROWS }, () => []);
     // UV vertices omitted from the mobile index cannot pierce any face.
     // Preserve every rendered vertex, including both edges of every row.
-    const used = new Set(geometry.index.array);
+    const ids = geometry.index.array;
+    const used = new Set(ids);
+    // Only the knot is rigid. Give its live vertices consecutive addresses
+    // so a handoff never rotates or projects the tails' unused slots.
+    const remap = new Uint16Array(position.count);
+    const fixed: number[] = [];
     for (let i = 0; i < seam.count; i++) {
+      if (!used.has(i)) continue;
       const row = seam.getX(i);
-      if (row && used.has(i))
-        sections[row].push(
-          position.getX(i),
-          position.getY(i),
-          position.getZ(i),
-        );
+      if (!row) remap[i] = fixed.length / 3;
+      const target = row ? sections[row] : fixed;
+      target.push(position.getX(i), position.getY(i), position.getZ(i));
     }
-    const knot: number[] = [],
-      ids = geometry.index.array;
+    const knot: number[] = [];
     for (let j = 0; j < ids.length; j += 3)
-      if (!seam.getX(ids[j])) knot.push(ids[j], ids[j + 1], ids[j + 2]);
-    const fixed = new Float32Array(position.count * 3);
-    for (let j = 0; j < position.count; j++)
-      if (!seam.getX(j))
-        fixed.set(
-          [position.getX(j), position.getY(j), position.getZ(j)],
-          3 * j,
-        );
+      if (!seam.getX(ids[j]))
+        knot.push(remap[ids[j]], remap[ids[j + 1]], remap[ids[j + 2]]);
     return {
       steps,
       knot: new Uint16Array(knot),
-      fixed,
+      fixed: new Float32Array(fixed),
       sections: sections.map((xs) => new Float32Array(xs)),
     };
   });
