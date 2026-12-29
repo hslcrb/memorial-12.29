@@ -44,6 +44,7 @@ npm run check:shared
 npm run check:pen
 npm run check:marker
 npm run check:budget
+npm run check:motion
 npm run preview
 ```
 

@@ -4,7 +4,7 @@
 
 ## 같은 버전의 파일 만들기
 
-1. Node.js 24에서 `npm ci`, `npm test`, `npm run build`, `npm run check:browser`, `npm run check:shared`, `npm run check:pen`, `npm run check:marker`, `npm run check:budget` 순서로 확인한다. Blender 모델은 저장소에 포함한다.
+1. Node.js 24에서 `npm ci`, `npm test`, `npm run build`, `npm run check:browser`, `npm run check:shared`, `npm run check:pen`, `npm run check:marker`, `npm run check:budget`, `npm run check:motion` 순서로 확인한다. Blender 모델은 저장소에 포함한다.
 2. 빌드 결과 중 `dist/`의 모든 파일은 정적 자산이고 `.cache/worker.js`는 모듈 Worker다. 이 모듈이 `MemorialRibbons` 클래스를 내보낸다. 저장소 루트나 `.cache/` 전체를 정적 자산으로 올리지 않는다.
 3. 해안과 하늘 GLB는 빌드에서 gzip 압축한 뒤 복원한 바이트가 원본과 같은지 확인한다. `.glb.bin`은 브라우저가 직접 해제하는 바이너리이므로 원본에 `Content-Encoding: gzip`을 수동으로 붙이지 않는다. 안내판은 별도 `marker.glb`로 그대로 제공한다. 브라우저의 물리 계산용 `assets/contact.worker-*.js`도 공개 정적 자산에 포함되어야 한다.
 
