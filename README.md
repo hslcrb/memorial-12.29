@@ -4,7 +4,7 @@
 
 [해안으로 가기](https://memorial1229.kr/) · [개발기](https://memorial1229.kr/development/) · [명칭과 색의 근거](docs/sources.md) · [저장 방식](docs/storage.md)
 
-![해 질 무렵 바닷가의 하늘색 리본과 억새](docs/images/tide.jpg)
+![해 질 무렵 바닷가의 하늘색 리본과 억새](docs/images/layers.jpg)
 
 해안은 상상으로 만든 장소입니다. 실제 무안국제공항의 지형과 유족의 글을 재현하지 않았습니다. 이 프로젝트는 독립적인 추모 작업입니다.
 
