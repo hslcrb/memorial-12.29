@@ -1,75 +1,130 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PhoneReport } from "../../../src/trial.ts";
+import {
+  trialModes,
+  trialNames,
+  type PhoneReport,
+} from "../../../src/trial.ts";
 import ShoreView from "../../ShoreView";
 
 type Screen =
   | { kind: "ready" | "running" | "stopped" }
   | { kind: "failed"; message: string }
-  | { kind: "done"; result: PhoneReport };
+  | { kind: "done"; reports: PhoneReport[] };
 
-function Results({ report: r }: { report: PhoneReport }) {
+function Results({ reports }: { reports: PhoneReport[] }) {
+  const file = JSON.stringify(
+    {
+      format: "memorial-1229/phone-2",
+      measurement: "browser render submissions",
+      runs: reports.map((r) => ({ ...r, weather: trialNames[r.mode] })),
+    },
+    null,
+    2,
+  );
   return (
     <>
-      <p className="phone-average">
-        평균 <b>{r.fps.toFixed(1)}</b> FPS
-      </p>
-      <p>
-        브라우저가 {r.duration.toFixed(1)}초 동안 총{" "}
-        {r.frames.toLocaleString("ko-KR")}프레임을 그리도록 요청했습니다.
-      </p>
-      <dl>
-        <div>
-          <dt>프레임 간격 중앙값</dt>
-          <dd>{r.p50.toFixed(1)} ms</dd>
-        </div>
-        <div>
-          <dt>프레임 간격 95백분위</dt>
-          <dd>{r.p95.toFixed(1)} ms</dd>
-        </div>
-        <div>
-          <dt>50ms를 넘긴 간격</dt>
-          <dd>{r.over50}회</dd>
-        </div>
-      </dl>
+      <table className="phone-overview">
+        <thead>
+          <tr>
+            <th scope="col">날씨</th>
+            <th scope="col">평균 FPS</th>
+            <th scope="col">95백분위</th>
+          </tr>
+        </thead>
+        <tbody>
+          {reports.map((r) => (
+            <tr key={r.mode}>
+              <th scope="row">{trialNames[r.mode]}</th>
+              <td>{r.fps.toFixed(1)}</td>
+              <td>{r.p95.toFixed(1)} ms</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <p className="phone-note">
-        프레임 간격이 짧고 일정할수록 부드럽습니다. 95백분위는 전체 간격을 짧은
-        순서로 놓았을 때 95% 지점의 값입니다.
+        FPS는 브라우저가 초당 그리기를 요청한 횟수입니다. 간격이 짧고 일정할수록
+        부드럽습니다. 95백분위는 간격을 짧은 순서로 놓았을 때 95% 지점의
+        값입니다.
       </p>
-      <details>
-        <summary>측정 환경과 경로</summary>
-        <dl>
-          <div>
-            <dt>해상도</dt>
-            <dd>
-              {r.width} × {r.height} px
-            </dd>
-          </div>
-          <div>
-            <dt>화질 단계</dt>
-            <dd>{r.tiers.join(" → ")}</dd>
-          </div>
-          <div>
-            <dt>리본 수</dt>
-            <dd>{r.ties}장</dd>
-          </div>
-          <div>
-            <dt>밀집 구간을 그린 횟수</dt>
-            <dd>
-              갈 때 {r.dense[0]}회 · 올 때 {r.dense[1]}회
-            </dd>
-          </div>
-          <div>
-            <dt>최대 바람 반응값</dt>
-            <dd>{r.wind.toFixed(2)}</dd>
-          </div>
-        </dl>
-        <p className="phone-note">
-          밀집 구간에는 1m 안에 매듭 52개가 있습니다. 바람 반응값은 천의 움직임
-          계산에 쓰는 단위 없는 수치입니다.
-        </p>
-      </details>
+      {reports.map((r) => (
+        <details key={r.mode}>
+          <summary>{trialNames[r.mode]} 상세 기록</summary>
+          <dl>
+            <div>
+              <dt>왕복 시간</dt>
+              <dd>{r.duration.toFixed(1)}초</dd>
+            </div>
+            <div>
+              <dt>측정한 프레임 간격</dt>
+              <dd>{r.frames.toLocaleString("ko-KR")}개</dd>
+            </div>
+            <div>
+              <dt>프레임 간격 중앙값</dt>
+              <dd>{r.p50.toFixed(1)} ms</dd>
+            </div>
+            <div>
+              <dt>가장 긴 간격</dt>
+              <dd>{r.maxMs.toFixed(1)} ms</dd>
+            </div>
+            <div>
+              <dt>50ms 초과 · 100ms 초과</dt>
+              <dd>
+                {r.over50}회 · {r.over100}회
+              </dd>
+            </div>
+            <div>
+              <dt>밀집 구간 95백분위</dt>
+              <dd>{r.denseP95.toFixed(1)} ms</dd>
+            </div>
+            <div>
+              <dt>밀집 구간을 그린 횟수</dt>
+              <dd>
+                갈 때 {r.dense[0]}회 · 올 때 {r.dense[1]}회
+              </dd>
+            </div>
+            <div>
+              <dt>리본 수</dt>
+              <dd>{r.ties}장</dd>
+            </div>
+            <div>
+              <dt>최대 바람 반응값</dt>
+              <dd>{r.wind.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>최종 해상도</dt>
+              <dd>
+                {r.width} × {r.height} px
+              </dd>
+            </div>
+            <div>
+              <dt>화질 단계</dt>
+              <dd>{r.tiers.join(" → ")}</dd>
+            </div>
+            <div>
+              <dt>장면 준비 시간</dt>
+              <dd>{(r.warmMs / 1000).toFixed(2)}초</dd>
+            </div>
+            <div>
+              <dt>준비 중 가장 긴 간격</dt>
+              <dd>{r.warmMaxMs.toFixed(1)} ms</dd>
+            </div>
+          </dl>
+          <p className="phone-note">
+            밀집 구간에는 1m 안에 매듭 {r.knotsPerMetre}개가 있습니다. 바람
+            반응값은 천의 움직임 계산에 쓰는 단위 없는 수치입니다. 준비 시간은
+            첫 화면 또는 앞 장면 종료부터 왕복을 시작하기 전까지입니다.
+          </p>
+        </details>
+      ))}
+      <a
+        className="phone-save"
+        download="memorial-1229-phone.json"
+        href={"data:application/json;charset=utf-8," + encodeURIComponent(file)}
+      >
+        결과 파일 저장하기 (JSON)
+      </a>
     </>
   );
 }
@@ -81,6 +136,7 @@ export default function PhoneTrial() {
   const [screen, setScreen] = useState<Screen>({ kind: "ready" });
   const heading = useRef<HTMLHeadingElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const end = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -106,11 +162,30 @@ export default function PhoneTrial() {
       { signal },
     );
     stop.current?.focus();
+    // A phone can otherwise lock during the second walk. A denied wake
+    // lock never prevents a run. Release it as soon as the trial ends.
+    navigator.wakeLock
+      ?.request("screen")
+      .then((lock) => {
+        const release = () => void lock.release().catch(() => {});
+        if (signal.aborted) release();
+        else signal.addEventListener("abort", release, { once: true });
+      })
+      .catch(() => {});
     import("../../../src/main.ts")
       .then(({ start }) => {
         if (!signal.aborted)
           return start(signal, {
-            finish: (result: PhoneReport) => show({ kind: "done", result }),
+            allWeather: true,
+            phase: (mode, running) => {
+              if (!signal.aborted && stage.current)
+                stage.current.textContent = [
+                  trialModes.indexOf(mode) + 1 + " / " + trialModes.length,
+                  trialNames[mode],
+                  running ? "걷는 중" : "준비 중",
+                ].join(" · ");
+            },
+            finish: (_, reports) => show({ kind: "done", reports }),
             fail,
           });
       })
@@ -128,8 +203,8 @@ export default function PhoneTrial() {
         <div inert>
           <ShoreView />
         </div>
-        <div className="sr" role="status">
-          측정 중입니다. 왕복을 마치면 결과가 표시됩니다.
+        <div className="phone-stage" ref={stage} role="status">
+          해안을 준비하고 있습니다
         </div>
         <button
           ref={stop}
@@ -149,7 +224,7 @@ export default function PhoneTrial() {
         <div className="phone-label">휴대전화 성능 측정</div>
         <h1 ref={heading} tabIndex={-1}>
           {ready
-            ? "폭우 속 해안 걷기"
+            ? "세 날씨에 같은 길 걷기"
             : screen.kind === "done"
               ? "측정 결과"
               : screen.kind === "failed"
@@ -159,11 +234,15 @@ export default function PhoneTrial() {
         {ready && (
           <>
             <p>
-              리본 576장이 걸린 철망 앞을 자동으로 왕복하며 이 기기에서 화면이
-              얼마나 부드럽게 움직이는지 확인합니다.
+              별이 뜬 밤, 눈 내리는 밤, 강풍과 폭우 속에서 리본 576장이 걸린
+              철망 앞을 한 번씩 왕복합니다.
             </p>
             <p>
-              약 18초 동안 이 탭을 열어 두세요. 기기에 따라 시간이 더 걸릴 수
+              시작하면 화면이 자동으로 움직입니다. 한 장면에 18초 이상, 모두 약
+              1분이 걸립니다. 기기에 따라 더 오래 걸릴 수 있습니다.
+            </p>
+            <p>
+              화면을 켜고 이 탭을 유지해 주세요. 언제든지 측정을 중단할 수
               있습니다.
             </p>
             <noscript>
@@ -175,9 +254,10 @@ export default function PhoneTrial() {
           <p>화면을 계속 열어 두고 처음부터 다시 측정할 수 있습니다.</p>
         )}
         {screen.kind === "failed" && <p role="alert">{screen.message}</p>}
-        {screen.kind === "done" && <Results report={screen.result} />}
+        {screen.kind === "done" && <Results reports={screen.reports} />}
         <p className="phone-note">
-          시험용 리본만 사용하며 측정 결과는 이 화면에만 표시됩니다.
+          시험용 리본만 사용합니다. 측정 결과는 서버에 보내지 않으며 기기에 직접
+          저장할 수 있습니다.
         </p>
         <button
           className="phone-start"

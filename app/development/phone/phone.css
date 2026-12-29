@@ -53,15 +53,47 @@ main.phone-page {
   font-size: 0.89rem;
   color: #50616a;
 }
-.phone-page .phone-average {
-  font-size: 1.2rem;
-  line-height: 1.15;
-  color: #205872;
+
+.phone-stage {
+  position: fixed;
+  z-index: 5;
+  top: max(1rem, env(safe-area-inset-top));
+  left: max(1rem, env(safe-area-inset-left));
+  max-width: calc(
+    100% - 7rem - env(safe-area-inset-left) - env(safe-area-inset-right)
+  );
+  background: #122634c9;
+  border-radius: 1.3rem;
+  color: #fff;
+  padding: 0.55rem 0.92rem;
+  font-size: 0.88rem;
+  pointer-events: none;
 }
-.phone-average b {
-  font-size: clamp(2.65rem, 10vw, 3.5rem);
+.phone-overview {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.phone-overview :is(th, td) {
+  padding: 0.6rem 0.1rem;
+  border-bottom: 1px solid #d6dcd9;
+  text-align: right;
+}
+.phone-overview th:first-child {
+  text-align: left;
+}
+.phone-overview thead th {
+  font-size: 0.86rem;
   font-weight: 500;
-  letter-spacing: -0.045em;
+  color: #486370;
+}
+.phone-overview tbody td:first-of-type {
+  font-size: 1.3rem;
+  color: #205872;
+  font-weight: 600;
+}
+.phone-save {
+  margin-top: 0.9rem;
 }
 .phone-page dl {
   margin: 1.25rem 0 0;
