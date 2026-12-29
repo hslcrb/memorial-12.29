@@ -140,3 +140,104 @@ test("느린 화면에서도 장면 전환 지연을 다음 왕복의 FPS와 따
     assert.equal(r.over100, r.frames);
   }
 });
+
+test("세 바퀴의 아홉 왕복을 같은 자리로 돌아와 끝내며 회차별 지연을 따로 센다", () => {
+  const weather = new Seasons();
+  const finished: PhoneReport[][] = [];
+  const starts: string[] = [];
+  let round = 0;
+  const trial = createTrial({
+    allWeather: true,
+    rounds: 3,
+    phase(mode, ready, n) {
+      round = n;
+      if (ready) starts.push(n + "/" + mode);
+    },
+    finish(last, reports) {
+      assert.equal(last, reports.at(-1));
+      finished.push(reports);
+    },
+    fail: assert.fail,
+  });
+  const start = trial.x,
+    first = trial.messages;
+  let now = 0;
+  for (let i = 0; i < 18000 && !finished.length; i++) {
+    const w = weather.sample(now * 0.001, now * 0.001, trial.mode, false);
+    trial.rendered(
+      now,
+      1.5 + trial.gust,
+      2,
+      round === 3,
+      304,
+      658,
+      576,
+      w[5] + w[6],
+      w[6],
+      w[4],
+    );
+    now += round === 1 ? 16 : round === 2 ? 32 : 125;
+  }
+  assert.equal(trial.x, start);
+  assert.equal(trial.messages, first);
+  assert.deepEqual(starts, [
+    "1/6",
+    "1/7",
+    "1/5",
+    "2/6",
+    "2/7",
+    "2/5",
+    "3/6",
+    "3/7",
+    "3/5",
+  ]);
+  assert.equal(finished.length, 1);
+  const rows = finished[0];
+  assert.equal(rows.length, 9);
+  assert.deepEqual(
+    rows.map((r) => r.p95),
+    [16, 16, 16, 32, 32, 32, 125, 125, 125],
+  );
+  assert.ok(
+    rows.every(
+      (r, i) =>
+        r.duration >= 18 &&
+        r.dense.every((x) => x > 0) &&
+        r.milestonesMs.length === 4 &&
+        r.over100 === (i < 6 ? 0 : r.frames),
+    ),
+  );
+  assert.equal(new Set(rows.map((r) => r.milestonesMs)).size, 9);
+  assert.ok(rows.slice(1).every((r) => r.warmMs >= 1350));
+  assert.ok(rows.reduce((sum, r) => sum + r.duration, 0) >= 162);
+});
+test("반복 도중 가려진 화면은 앞 회차까지 포함해 완료 자료를 만들지 않는다", () => {
+  let failed = 0,
+    round = 1;
+  const trial = createTrial({
+    allWeather: true,
+    rounds: 3,
+    phase(_, __, n) {
+      round = n;
+    },
+    finish: () => assert.fail(),
+    fail: () => failed++,
+  });
+  for (let n = 0; n < 100; n++) {
+    if (round === 2) trial.fail("hidden");
+    trial.rendered(
+      n * 5000,
+      1.5,
+      2,
+      true,
+      304,
+      658,
+      576,
+      Number(trial.mode !== 5),
+      Number(trial.mode === 7),
+      Number(trial.mode === 5),
+    );
+  }
+  assert.equal(round, 2);
+  assert.equal(failed, 1);
+});
