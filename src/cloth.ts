@@ -44,11 +44,13 @@ export function cutPattern(geometry: T.BufferGeometry) {
       position.getZ(i) - c.z,
     );
   }
-  // Gather the first three cross sections into the two exits of the knot.
+  // The first three stations still fit the two exits of the knot. Ease
+  // the following stations out to the natural width of each Blender cut.
   // Bound the entire turned section, including an edge-on twist, so the
   // tails can start side by side without prying the knot away from the wire.
+  const gather = [0.003, 0.006, 0.01, 0.015, 0.02, 0.024];
   for (const start of [1, 26]) {
-    for (let j = 0; j < 3; j++) {
+    for (let j = 0; j < gather.length; j++) {
       let radius = 0;
       for (let i = 0; i < position.count; i++)
         if (row.getX(i) === start + j)
@@ -56,7 +58,7 @@ export function cutPattern(geometry: T.BufferGeometry) {
             radius,
             Math.hypot(position.getX(i), position.getY(i), position.getZ(i)),
           );
-      const scale = Math.min(1, [0.003, 0.006, 0.01][j] / radius);
+      const scale = Math.min(1, gather[j] / radius);
       for (let i = 0; i < position.count; i++)
         if (row.getX(i) === start + j)
           position.setXYZ(
