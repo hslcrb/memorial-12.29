@@ -125,21 +125,25 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     },
     { once: true },
   );
+  let updateReading = () => {};
   let dirty = true,
     poseReady = false;
   const shared = trial
     ? {
         move: () => {},
         loaded: new Set<number>(),
-        poll: () => {},
+        resume: () => {},
+        register: () => false,
         reload: async () => {},
       }
     : sharedRibbons({
         signal,
         messages,
+        auto: true,
         active: () => !document.hidden,
         refresh() {
           initialShore?.refresh();
+          updateReading();
           dirty = true;
         },
         failed() {
@@ -251,7 +255,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     );
   }
   const sheet = trial
-    ? { active: () => false, help: () => {}, open: () => {} }
+    ? { active: () => false, help: () => {}, open: () => {}, refresh: () => {} }
     : makeSheet({
         signal,
         messages,
@@ -267,9 +271,18 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
           focus(a);
         },
         reload: shared.reload,
+        register: shared.register,
         loaded: shared.loaded,
         notify,
       });
+  updateReading = () => {
+    sheet.refresh();
+    if (
+      selected &&
+      (!messages.has(key(selected)) || messages.get(key(selected))?.hidden)
+    )
+      notify("");
+  };
   $("sheet").addEventListener(
     "close",
     () => {
@@ -553,12 +566,15 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     if (signal.aborted) return;
     const dt = previous ? Math.min(0.1, (now - previous) * 0.001) : 0;
     previous = now;
-    if (document.hidden || (shown && (marker.active() || sheet.active()))) {
+    // Invalidate the frame behind an open sheet on a moderation decision.
+    // Do not advance the visitor or the simulation during this one redraw.
+    const modal = shown && (marker.active() || sheet.active());
+    if (document.hidden || (modal && !dirty)) {
       schedule();
       return;
     }
-    balance(dt);
-    if (!still.checked) {
+    if (!modal) balance(dt);
+    if (!modal && !still.checked) {
       time += dt;
       season += dt;
     }
@@ -626,11 +642,9 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     }
     schedule();
   }
-  const poll = window.setInterval(shared.poll, 10000);
   signal.addEventListener(
     "abort",
     () => {
-      clearInterval(poll);
       clearTimeout(hold);
       canvas.onpointerdown =
         canvas.onpointermove =
@@ -646,7 +660,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     },
     { once: true },
   );
-  document.addEventListener("visibilitychange", shared.poll, { signal });
-  listen("online", shared.poll);
+  document.addEventListener("visibilitychange", shared.resume, { signal });
+  listen("online", shared.resume);
   schedule();
 }

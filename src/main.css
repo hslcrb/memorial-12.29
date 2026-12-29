@@ -331,3 +331,57 @@ summary {
     transition: none;
   }
 }
+
+button.subtle {
+  color: #35556d;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  background: transparent;
+  font-size: 14px;
+  padding-inline: 0;
+}
+#report-status {
+  margin: -4px 0 8px;
+}
+#report,
+#case-return {
+  display: block;
+  margin: 6px auto 0;
+}
+#receipt {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 16px;
+  font-family: monospace;
+  margin: 5px 0;
+  border: 1px solid #bfced5;
+  border-radius: 8px;
+  color: #102b40;
+}
+#case-state:not(:empty),
+#privacy-check {
+  background: #e7f2f8;
+  color: #203749;
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 10px;
+}
+#safety .ok,
+#appeal {
+  width: 100%;
+}
+#appeal {
+  margin-top: 10px;
+}
+#privacy-check input {
+  accent-color: #24506a;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+#challenge:not(:empty) {
+  margin: 12px 0;
+  max-width: 100%;
+  overflow: auto;
+}

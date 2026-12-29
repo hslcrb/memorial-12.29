@@ -1,3 +1,4 @@
+import { reasons } from "../src/protection.ts";
 import { skies } from "../src/season.ts";
 import { repository } from "./repository";
 import { SKY } from "../src/slots.ts";
@@ -143,6 +144,9 @@ export default function ShoreView() {
               <input type="checkbox" id="still" /> 움직임 줄이기
             </label>
           </details>
+          <button id="report-status" className="subtle">
+            비공개 신고 확인·이의 신청
+          </button>
           <footer className="info-links">
             <a href="/development/sources/">이름과 리본의 기록</a>
             <a
@@ -292,8 +296,8 @@ export default function ShoreView() {
             </div>
           </div>
           <p>
-            남긴 글은 누구나 읽을 수 있고 수정하거나 지울 수 없습니다. 개인
-            정보와 링크는 적지 말아 주세요.
+            누구나 읽을 수 있고, 작성자는 공개 후 고치거나 지울 수 없습니다.
+            이름·서명·연락처와 링크는 남기지 말아 주세요.
           </p>
           <button className="ok" id="review">
             다시 읽어보기
@@ -312,6 +316,13 @@ export default function ShoreView() {
           </div>
           <div id="confirm">
             <p id="warning">이대로 공개하면 다시 고치거나 지울 수 없습니다.</p>
+            <div id="privacy-check" hidden>
+              <label>
+                <input type="checkbox" id="privacy-ok" /> 연락처나 개인 식별
+                정보가 아님을 확인했습니다.
+              </label>
+            </div>
+            <div id="challenge"></div>
             <div className="actions">
               <button id="back" aria-describedby="word warning">
                 고쳐 쓰기
@@ -323,6 +334,66 @@ export default function ShoreView() {
           </div>
           <button id="beside" aria-describedby="word">
             곁에 리본 달기
+          </button>
+          <button className="subtle" id="report">
+            비공개 신고·권리 요청
+          </button>
+        </div>
+        <div id="safety" hidden>
+          <div id="make-case">
+            <p id="report-location"></p>
+            <p>
+              글에 등장한 분도 신고할 수 있습니다. 원문과 사진을 옮기지 않고
+              위치와 사유만 운영자에게 보냅니다.
+            </p>
+            <label htmlFor="reason">신고 사유</label>
+            <select id="reason" defaultValue="">
+              <option value="" disabled>
+                선택해 주세요
+              </option>
+              {Object.entries(reasons).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <p>
+              운영자가 검토해 공개 여부를 결정합니다. 접수 정보는 암호화해 최대
+              90일간 보관합니다.
+            </p>
+            <button id="report-send" className="ok">
+              비공개로 접수하기
+            </button>
+          </div>
+          <p id="case-state" role="status"></p>
+          <div id="lookup">
+            <label htmlFor="receipt">접수번호</label>
+            <input
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              id="receipt"
+              maxLength={64}
+              placeholder="64자리 접수번호"
+            />
+            <p>
+              번호가 있는 사람은 접수 후 90일 동안 결과를 확인할 수 있습니다.
+              다른 사람에게 공개하지 마세요.
+            </p>
+            <div className="actions">
+              <button id="copy-case" hidden>
+                접수번호 복사
+              </button>
+              <button id="case-check" className="ok">
+                결과 확인
+              </button>
+            </div>
+            <button id="appeal" hidden>
+              이의 신청하기
+            </button>
+          </div>
+          <button className="subtle" id="case-return">
+            이용 안내로
           </button>
         </div>
         <p role="alert" id="error"></p>
