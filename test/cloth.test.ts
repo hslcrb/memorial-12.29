@@ -193,3 +193,85 @@ test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", 
   assert.ok(cloth.current.value.image.data.every(Number.isFinite));
   assert.ok(cloth.current.value.image.data[3] > 0.8);
 });
+
+test("the knot opens gradually on both ends of every Blender cut", () => {
+  for (const { geometry } of patterns) {
+    const { position, seam } = geometry.attributes;
+    for (const root of [1, 26]) {
+      let previous = 0;
+      for (let k = root; k < root + 7; k++) {
+        const left = seam.array.indexOf(k);
+        const right = seam.array.lastIndexOf(k);
+        const width = new T.Vector3()
+          .fromBufferAttribute(position, left)
+          .distanceTo(new T.Vector3().fromBufferAttribute(position, right));
+        assert.ok(
+          width > 0 && width - previous < 0.016,
+          "abrupt change at row " + k,
+        );
+        previous = width;
+      }
+    }
+  }
+});
+
+test("60 Hz display follows the line between solved endpoints, including low tier, pause and layout reuse", async () => {
+  const { simulation } = await import("../src/simulation.ts");
+  for (const [level, ticks] of [
+    [0, 2],
+    [1, 3],
+    [2, 4],
+  ]) {
+    const cloth = simulation(patterns, () => {}, level !== 0);
+    cloth.setBudget(level);
+    cloth.arrange([anchors(0)[0]], 0);
+    const textures = new Set<T.DataTexture>();
+    const buffers = new Set<ArrayBuffer>();
+    let intervals = 0;
+    for (let i = 0; i <= 60; i++) {
+      cloth.advance(i / 60, 1.55);
+      const a = cloth.prior.value.image.data,
+        b = cloth.current.value.image.data;
+      textures.add(cloth.current.value);
+      buffers.add(b.buffer);
+      assert.notEqual(a.buffer, b.buffer);
+      const mix = cloth.fraction.value;
+      const expected = i < ticks ? 1 : ((i % ticks) + 1) / ticks;
+      assert.ok(
+        Math.abs(expected - mix) < 0.00001,
+        [level, i, mix, expected].join(" "),
+      );
+      if (mix < 0.99999) intervals++;
+      const version = cloth.current.value.version;
+      cloth.advance(i / 60, 1.55);
+      assert.equal(cloth.fraction.value, mix);
+      assert.equal(cloth.current.value.version, version);
+    }
+    assert.ok(intervals >= 29);
+    assert.equal(textures.size, 2);
+    assert.equal(buffers.size, 3);
+    cloth.advance(1.3, 1.55);
+    assert.equal(cloth.fraction.value, 1);
+    cloth.arrange([anchors(-3)[0]], -3);
+    assert.equal(cloth.advance(1.31, 1.55), true);
+    assert.equal(cloth.fraction.value, 1);
+    cloth.dispose();
+  }
+});
+
+test("thread texture filters to a neutral tone and keeps the same weave on reload", async () => {
+  const { weaveMap } = await import("../src/weave.ts");
+  const a = weaveMap(),
+    b = weaveMap();
+  assert.deepEqual(a.image.data, b.image.data);
+  assert.equal(a.minFilter, T.LinearMipmapLinearFilter);
+  assert.equal(a.generateMipmaps, true);
+  const texels = Array.from(a.image.data as Uint8Array);
+  assert.equal(texels.length, 32768);
+  assert.ok(
+    Math.abs(texels.reduce((x, y) => x + y, 0) / texels.length - 127.5) < 5,
+  );
+  assert.ok(Math.max(...texels) - Math.min(...texels) > 65);
+  a.dispose();
+  b.dispose();
+});
