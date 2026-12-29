@@ -155,6 +155,7 @@ test("only a receipt holder sees status, private intake has no free text and an 
   assert.deepEqual(await (await post("status", ticket)).json(), {
     state: "pending",
     reason: "privacy",
+    canAppeal: false,
   });
   assert.equal((await post("appeals", ticket)).status, 409);
   const queue = await (await admin("queue")).json();
@@ -166,8 +167,16 @@ test("only a receipt holder sees status, private intake has no free text and an 
   assert.deepEqual(await (await post("status", ticket)).json(), {
     state: "visible",
     reason: "other",
+    canAppeal: true,
   });
-  assert.equal((await post("appeals", ticket)).status, 200);
+  const appeal = await post("appeals", ticket);
+  assert.equal(appeal.status, 200);
+  assert.deepEqual(await appeal.json(), {
+    state: "appealed",
+    reason: "other",
+    canAppeal: false,
+  });
+  assert.equal((await (await post("status", ticket)).json()).canAppeal, false);
   assert.equal(
     (await (await admin("queue")).json()).items[0].state,
     "appealed",
@@ -177,6 +186,7 @@ test("only a receipt holder sees status, private intake has no free text and an 
   assert.deepEqual(await (await post("status", ticket)).json(), {
     state: "hidden",
     reason: "privacy",
+    canAppeal: false,
   });
   env.REPORT_KEY = undefined;
   assert.equal((await post("reports", report)).status, 503);

@@ -132,19 +132,18 @@ export async function privateRequest(
     const current = readCase();
     if (!current) return notFound();
     const reason = current.decision || report.reason;
+    const canAppeal =
+      current.appealed === 0 &&
+      (current.state === "hidden" || current.state === "visible");
     if (path === "/api/appeals") {
-      if (
-        current.appealed ||
-        !["hidden", "visible"].includes(String(current.state))
-      )
-        return conflict();
+      if (!canAppeal) return conflict();
       db.run(
         "UPDATE private_cases SET state='appealed',appealed=1 WHERE receipt=?",
         id,
       );
-      return json({ state: "appealed", reason });
+      return json({ state: "appealed", reason, canAppeal: false });
     }
-    return json({ state: current.state, reason });
+    return json({ state: current.state, reason, canAppeal });
   });
 }
 

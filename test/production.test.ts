@@ -228,7 +228,11 @@ test("배포용 SQLite에서 구버전 글·손글씨를 유지하고 숨김, �
   assert.equal(answer.ribbons[0].ink, undefined);
   assert.equal(answer.revision, 1);
   const status = await request("status", ticket);
-  assert.deepEqual(await status.json(), { state: "hidden", reason: "rights" });
+  assert.deepEqual(await status.json(), {
+    state: "hidden",
+    reason: "rights",
+    canAppeal: true,
+  });
   const requestDelete = await request(
     "admin",
     { ...position, action: "propose" },
@@ -259,5 +263,6 @@ test("배포용 SQLite에서 구버전 글·손글씨를 유지하고 숨김, �
   assert.deepEqual(await (await request("status", ticket)).json(), {
     state: "erased",
     reason: "rights",
+    canAppeal: false,
   });
 });

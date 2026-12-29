@@ -86,6 +86,7 @@ export function protection(signal?: AbortSignal) {
       return;
     }
     const n = generation;
+    appeal.hidden = true;
     send.disabled = check.disabled = appeal.disabled = true;
     receipt.readOnly = true;
     status.textContent = "확인하고 있습니다.";
@@ -135,7 +136,11 @@ export function protection(signal?: AbortSignal) {
           states[data.state as keyof typeof states] +
           " · " +
           reasons[data.reason as keyof typeof reasons];
-        appeal.hidden = !["hidden", "visible"].includes(data.state);
+        // A completed appeal can have the same outcome as the initial
+        // decision. Only the server knows whether a review is still open.
+        appeal.hidden =
+          data.canAppeal !== true ||
+          !["hidden", "visible"].includes(data.state);
       }
     } catch {
       if (generation === n)
