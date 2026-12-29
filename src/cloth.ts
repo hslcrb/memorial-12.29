@@ -44,6 +44,29 @@ export function cutPattern(geometry: T.BufferGeometry) {
       position.getZ(i) - c.z,
     );
   }
+  // Gather the first three cross sections into the two exits of the knot.
+  // Bound the entire turned section, including an edge-on twist, so the
+  // tails can start side by side without prying the knot away from the wire.
+  for (const start of [1, 26]) {
+    for (let j = 0; j < 3; j++) {
+      let radius = 0;
+      for (let i = 0; i < position.count; i++)
+        if (row.getX(i) === start + j)
+          radius = Math.max(
+            radius,
+            Math.hypot(position.getX(i), position.getY(i), position.getZ(i)),
+          );
+      const scale = Math.min(1, [0.003, 0.006, 0.01][j] / radius);
+      for (let i = 0; i < position.count; i++)
+        if (row.getX(i) === start + j)
+          position.setXYZ(
+            i,
+            position.getX(i) * scale,
+            position.getY(i) * scale,
+            position.getZ(i) * scale,
+          );
+    }
+  }
   geometry.setAttribute("seam", row);
   return {
     geometry: geometry as T.BufferGeometry & { index: T.BufferAttribute },
