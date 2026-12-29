@@ -29,37 +29,37 @@
       ],
       "peakRainWind": 1.517153,
       "peakStressWind": 2.008365,
-      "triangles": 72452046,
-      "overlaps": 151613,
-      "movingTriangles": 71928439,
+      "triangles": 72068096,
+      "overlaps": 169241,
+      "movingTriangles": 71547273,
       "triangleCandidates": 8468,
       "retainedTies": 185280,
       "distinct": 0,
       "oppositeTails": 0,
       "unresolved": 0,
-      "onCloth": 29718,
-      "onWire": 3346,
-      "held": 107836,
-      "ownTail": 890510,
-      "releases": 32084,
+      "onCloth": 29586,
+      "onWire": 3340,
+      "held": 106105,
+      "ownTail": 828779,
+      "releases": 31979,
       "controls": [
         {
           "frame": 0,
-          "distinct": 5920,
-          "oppositeTails": 730
+          "distinct": 5607,
+          "oppositeTails": 557
         },
         {
           "frame": 81,
-          "distinct": 5834,
-          "oppositeTails": 862
+          "distinct": 5533,
+          "oppositeTails": 743
         },
         {
           "frame": 243,
-          "distinct": 5506,
-          "oppositeTails": 1065
+          "distinct": 5231,
+          "oppositeTails": 919
         }
       ],
-      "executionSeconds": 80.088
+      "executionSeconds": 42.056
     }
   ]
 }

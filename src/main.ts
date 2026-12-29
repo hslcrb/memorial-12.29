@@ -1,4 +1,5 @@
 import * as T from "three";
+import { CameraMotion } from "./camera-motion.ts";
 import { displayBudget, pixelRatio } from "./display-budget.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { makeWeather } from "./weather.ts";
@@ -191,11 +192,8 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
   );
   const cursor = new T.Vector2();
   const raycast = new T.Raycaster();
-  const keys = new Set<string>();
-  let yaw = camera.aspect < 0.9 ? 0.79 : 0.915,
-    pitch = -0.225,
-    walk = 0,
-    destination: T.Vector3 | null = null,
+  const motion = new CameraMotion(camera.aspect < 0.9 ? 0.79 : 0.915);
+  let walk = 0,
     previous = 0,
     time = 0,
     season = 0;
@@ -205,7 +203,8 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     writtenOnly = false,
   ) {
     const x =
-      relative?.x ?? camera.position.x + Math.sin(yaw) * camera.position.z;
+      relative?.x ??
+      camera.position.x + Math.sin(motion.yaw) * camera.position.z;
     if (add) return closestFree(shore.spots(), messages, x, 1.22);
     const d = (a: Anchor) => Math.hypot(a.x - x, a.y - 1.19);
     return ribbons(writtenOnly).sort((a, b) => d(a) - d(b))[0];
@@ -234,7 +233,6 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     camera.position.x = selected.x;
     camera.position.z = 1.25;
     focus(selected);
-    destination = null;
     if (writtenOnly) sheet.open(selected);
     else
       notify(
@@ -244,9 +242,10 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
   }
   $("written").onclick = () => stepAlongFence(1, true);
   function focus(a: Anchor) {
+    motion.stop();
     fenceView = null;
-    yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
-    pitch = -Math.atan2(
+    motion.yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
+    motion.pitch = -Math.atan2(
       1.83 - a.y,
       Math.hypot(a.x - camera.position.x, camera.position.z),
     );
@@ -274,8 +273,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
   $("sheet").addEventListener(
     "close",
     () => {
-      keys.clear();
-      destination = null;
+      motion.stop();
     },
     { signal },
   );
@@ -315,9 +313,8 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
   function stopWalking() {
     clearTimeout(hold);
     contacts.clear();
-    keys.clear();
+    motion.stop();
     selected = null;
-    destination = null;
     hint.hidden = true;
     if (sheet.active()) $("sheet").close();
   }
@@ -325,18 +322,18 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     if (canvas.dataset.marker === "failed") return readMarker();
     stopWalking();
     if (!fenceView) {
-      const facingFence = Math.cos(yaw) > 0;
+      const facingFence = Math.cos(motion.yaw) > 0;
       fenceView = {
         position: camera.position.clone(),
-        yaw: facingFence ? yaw : 0,
-        pitch: facingFence ? pitch : -0.225,
+        yaw: facingFence ? motion.yaw : 0,
+        pitch: facingFence ? motion.pitch : -0.225,
       };
     }
     camera.position.set(0.1, 1.63, 2.05);
     const d = marker.target.clone().sub(camera.position);
-    yaw = Math.atan2(d.x, -d.z);
-    pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
-    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    motion.yaw = Math.atan2(d.x, -d.z);
+    motion.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    camera.rotation.set(motion.pitch, -motion.yaw, 0, "YXZ");
     camera.updateMatrixWorld();
     notify("안내판을 누르거나 Enter로 크게 읽으세요.");
   }
@@ -344,14 +341,15 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     stopWalking();
     if (fenceView) {
       camera.position.copy(fenceView.position);
-      ({ yaw, pitch } = fenceView);
+      motion.yaw = fenceView.yaw;
+      motion.pitch = fenceView.pitch;
       fenceView = null;
     } else {
-      yaw = camera.aspect < 0.9 ? 0.79 : 0.915;
-      pitch = -0.225;
+      motion.yaw = camera.aspect < 0.9 ? 0.79 : 0.915;
+      motion.pitch = -0.225;
       camera.position.z = 1.44;
     }
-    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    camera.rotation.set(motion.pitch, -motion.yaw, 0, "YXZ");
     camera.updateMatrixWorld();
     notify("");
   }
@@ -384,7 +382,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     if (contacts.size > 1) for (const p of contacts.values()) p.moved = true;
     clearTimeout(hold);
     hint.hidden = true;
-    destination = null;
+    motion.destination = null;
     if (contacts.size === 1)
       hold = window.setTimeout(() => {
         contacts.clear();
@@ -401,11 +399,9 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       if (!p.moved && Math.hypot(dx, dy) < 5) return;
       clearTimeout(hold);
       if (contacts.size === 1) {
-        yaw -= (dx * 2.1) / innerHeight;
-        pitch = clamp(pitch + (dy * 1.7) / innerHeight, -1.17, 1.12);
+        motion.look((-dx * 2.1) / innerHeight, (dy * 1.7) / innerHeight);
       } else {
-        camera.position.x -= dx * 0.007;
-        camera.position.z = clamp(camera.position.z - dy * 0.005, 0.62, 3.5);
+        motion.pan(-dx * 0.007, -dy * 0.005);
       }
       Object.assign(p, { moved: true, x, y });
       return;
@@ -447,9 +443,9 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     }
     const hit = line.intersectPlane(ground, new T.Vector3());
     if (hit && hit.z > 0.2 && hit.z < 7) {
-      destination = hit;
-      destination.z = clamp(hit.z, 0.62, 3.5);
-      destination.x = clamp(
+      motion.destination = hit;
+      motion.destination.z = clamp(hit.z, 0.62, 3.5);
+      motion.destination.x = clamp(
         hit.x,
         camera.position.x - 12,
         camera.position.x + 12,
@@ -461,8 +457,14 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     if (trial) return;
     if (e.ctrlKey || e.metaKey) return;
     selected = null;
-    camera.position.x += clamp((e.deltaY + e.deltaX) * 0.003, -0.6, 0.6);
-    destination = null;
+    hint.hidden = true;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    const dx = clamp((e.deltaY + e.deltaX) * unit * 0.003, -0.6, 0.6);
+    // Preserve the direct horizontal trackpad path. A notched vertical
+    // wheel otherwise jumps several ribbon widths on a single event.
+    if (!e.deltaY || still.checked) camera.position.x += dx;
+    else motion.pan(dx, 0);
+    motion.destination = null;
     e.preventDefault();
   };
   listen("keydown", (e) => {
@@ -482,7 +484,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       e.preventDefault();
       if (!e.repeat) {
         if (
-          Math.cos(yaw) < 0 &&
+          Math.cos(motion.yaw) < 0 &&
           (fenceView || marker.hit(ray(innerWidth / 2, innerHeight / 2)))
         )
           faceFence();
@@ -503,7 +505,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       e.preventDefault();
       if (
         marker.hit(ray(innerWidth / 2, innerHeight / 2)) ||
-        (Math.cos(yaw) < 0 && fenceView && !canvas.dataset.marker)
+        (Math.cos(motion.yaw) < 0 && fenceView && !canvas.dataset.marker)
       )
         return readMarker();
       sheet.open(selected || nearest(false));
@@ -526,12 +528,17 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     ) {
       e.preventDefault();
       selected = null;
-      keys.add(k);
-      destination = null;
+      motion.keys.add(k);
+      motion.destination = null;
     }
   });
-  listen("keyup", (e) => keys.delete(e.key.toLowerCase()));
-  listen("blur", () => keys.clear());
+  listen("keyup", (e) => motion.keys.delete(e.key.toLowerCase()));
+  listen("blur", () => {
+    clearTimeout(hold);
+    contacts.clear();
+    hint.hidden = true;
+    motion.stop();
+  });
   let previousView: string | undefined;
   function balance(dt: number) {
     if (!compact || still.checked || !shown || !budget.update(dt)) return;
@@ -562,33 +569,9 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       p.x = trial.x;
       p.y = 1.63 + 0.014 * Math.sin(walk * 6.7);
     } else if (!sheet.active() && !marker.active()) {
-      const held = (k: string) => (keys.has(k) ? 1 : 0);
-      yaw += dt * (held("e") - held("q"));
-      const forward = held("w") - held("s"),
-        right = held("d") - held("a");
-      const dx =
-        forward * Math.sin(yaw) +
-        right * Math.cos(yaw) +
-        held("arrowright") -
-        held("arrowleft");
-      const dz =
-        -forward * Math.cos(yaw) +
-        right * Math.sin(yaw) +
-        held("arrowdown") -
-        held("arrowup");
-      const speed = 1.62 * dt;
-      if (destination) {
-        const dir = destination.clone().sub(p);
-        dir.y = 0;
-        if (dir.length() <= speed) destination = null;
-        else p.addScaledVector(dir.normalize(), speed);
-      }
-      p.x = clamp(p.x + dx * speed, -5999940, 5999940);
-      p.z = clamp(p.z + dz * speed, 0.62, 3.5);
-      if (!still.checked && (dx || dz || destination)) walk += speed;
-      p.y = 1.63 + (still.checked ? 0 : 0.014 * Math.sin(walk * 6.7));
+      motion.advance(p, dt, still.checked);
     }
-    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    camera.rotation.set(motion.pitch, -motion.yaw, 0, "YXZ");
     const section = segmentAt(p.x);
     if (shore.move(section)) dirty = true;
     shared.move(section);
@@ -597,8 +580,8 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       ? [
           p.x,
           p.z,
-          pitch,
-          yaw,
+          motion.pitch,
+          motion.yaw,
           innerWidth,
           innerHeight,
           weatherMode.selectedIndex,

@@ -12,8 +12,9 @@ import {
   key,
   SKY,
 } from "./slots.ts";
-import { cutPattern, makeTie, loom, folded, styleOf, ROWS } from "./cloth.ts";
+import { cutPattern, makeTie, folded, styleOf, ROWS } from "./cloth.ts";
 
+import { weaveMap } from "./weave.ts";
 import { makeAtlas } from "./inscription.ts";
 import { simulation } from "./simulation.ts";
 import { simplifyPattern } from "./mobile-weave.ts";
@@ -131,11 +132,12 @@ export function makeShore(
     return cutPattern(mesh.geometry);
   });
   if (compact) patterns.forEach(simplifyPattern);
-  const { texture } = loom();
-  const atlas = makeAtlas(),
-    physics = simulation(patterns, texture, invalidate, compact);
+  const atlas = { ...makeAtlas(), fibres: weaveMap() },
+    physics = simulation(patterns, invalidate, compact);
   physics.setBudget(initialBudget);
-  let data = texture.image.data,
+  let data = physics.current.value.image.data,
+    prior = data,
+    blend = 1,
     visible = new Set<Anchor>(),
     layout: Anchor[] = [],
     level = initialBudget;
@@ -148,18 +150,18 @@ export function makeShore(
           vertexColors: true,
         })
       : new T.MeshStandardMaterial({
-          roughness: 0.68,
+          roughness: 0.85,
           metalness: 0,
           side: T.DoubleSide,
           vertexColors: true,
         });
-  const sky = folded(satin, texture, u, atlas);
+  const sky = folded(satin, physics, u, atlas);
   const depth = folded(
     new T.MeshDepthMaterial({
       depthPacking: T.RGBADepthPacking,
       side: T.DoubleSide,
     }),
-    texture,
+    physics,
     u,
   );
   const distant = farFabric(u, compact);
@@ -212,13 +214,15 @@ export function makeShore(
       xh = 0,
       yh = 0,
       zh = 0;
+    // Enclose both endpoints, including the dark side of the shadow.
+    // The vertex shader can only place an intervening vertex inside this box.
     for (let k = start + 8; k < start + ROWS * 8; k += 8) {
-      xl = Math.min(xl, data[k]);
-      xh = Math.max(xh, data[k]);
-      yl = Math.min(yl, data[k + 1]);
-      yh = Math.max(yh, data[k + 1]);
-      zl = Math.min(zl, data[k + 2]);
-      zh = Math.max(zh, data[k + 2]);
+      xl = Math.min(xl, data[k], prior[k]);
+      xh = Math.max(xh, data[k], prior[k]);
+      yl = Math.min(yl, data[k + 1], prior[k + 1]);
+      yh = Math.max(yh, data[k + 1], prior[k + 1]);
+      zl = Math.min(zl, data[k + 2], prior[k + 2]);
+      zh = Math.max(zh, data[k + 2], prior[k + 2]);
     }
     const box = supports[row];
     const x = root.x + a.segment * 6;
@@ -268,8 +272,10 @@ export function makeShore(
       visible = new Set(layout);
       populate();
     }
-    const moved = data !== texture.image.data;
-    data = texture.image.data;
+    const moved = data !== physics.current.value.image.data;
+    data = physics.current.value.image.data;
+    blend = physics.fraction.value;
+    prior = blend < 1 ? physics.prior.value.image.data : data;
     if (!visible.size) return false;
     if (compact && camera) {
       camera.updateMatrixWorld();
@@ -489,6 +495,26 @@ export function makeShore(
     pivot = new T.Vector3();
   const q = new T.Quaternion(),
     verts: T.Vector3[] = [];
+  const before = new T.Vector3();
+  // Apply the same width, rotation and compression as the material before
+  // interpolation. Reuse the scratch vectors while searching dense folds.
+  function placeVertex(
+    target: T.Vector3,
+    pose: Float32Array,
+    idx: number,
+    seam: number,
+    position: T.BufferAttribute | T.InterleavedBufferAttribute,
+    j: number,
+    width: number,
+  ) {
+    q.fromArray(pose, idx + 4);
+    target
+      .fromBufferAttribute(position, j)
+      .multiplyScalar(width)
+      .applyQuaternion(q);
+    if (seam) target.z *= pose[idx + 3];
+    return target.add(pivot.fromArray(pose, idx));
+  }
   function pick(ray: T.Ray, onlyNew = false) {
     let best: Anchor | undefined,
       dist = Infinity,
@@ -512,7 +538,10 @@ export function makeShore(
         const start = row * ROWS * 8;
         let test = false;
         for (let j = 0; j < ROWS; j++) {
-          v.fromArray(data, start + j * 8).add(origin);
+          const index = start + j * 8;
+          v.fromArray(data, index);
+          if (blend < 1 && j) v.lerp(before.fromArray(prior, index), 1 - blend);
+          v.add(origin);
           const delta = ray.distanceToPoint(v);
           if (delta > 0.065) continue;
           test = true;
@@ -525,15 +554,15 @@ export function makeShore(
         if (!test) continue;
         const { position, seam } = geometry.attributes;
         for (let j = 0; j < position.count; j++) {
-          const idx = start + seam.getX(j) * 8;
-          q.fromArray(data, idx + 4);
-          pivot.fromArray(data, idx);
-          (verts[j] ??= new T.Vector3())
-            .fromBufferAttribute(position, j)
-            .multiplyScalar(tie.width)
-            .applyQuaternion(q);
-          if (seam.getX(j)) verts[j].z *= data[idx + 3];
-          verts[j].add(pivot).add(origin);
+          const rowIndex = seam.getX(j);
+          const idx = start + rowIndex * 8;
+          const vertex = (verts[j] ??= new T.Vector3());
+          placeVertex(vertex, data, idx, rowIndex, position, j, tie.width);
+          if (blend < 1 && rowIndex) {
+            placeVertex(before, prior, idx, rowIndex, position, j, tie.width);
+            vertex.lerp(before, 1 - blend);
+          }
+          vertex.add(origin);
         }
         const ids = geometry.index.array;
         for (let j = 0; j < ids.length; j += 3) {
@@ -579,8 +608,8 @@ export function makeShore(
   }
   function dispose() {
     physics.dispose();
-    texture.dispose();
     atlas.texture.value.dispose();
+    atlas.fibres.dispose();
     depth.dispose();
     for (const span of tiles.values()) span.light.dispose();
     for (const group of pool) for (const mesh of group) mesh.geometry.dispose();

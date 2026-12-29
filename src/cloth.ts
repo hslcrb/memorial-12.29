@@ -44,11 +44,13 @@ export function cutPattern(geometry: T.BufferGeometry) {
       position.getZ(i) - c.z,
     );
   }
-  // Gather the first three cross sections into the two exits of the knot.
+  // The first three stations still fit the two exits of the knot. Ease
+  // the following stations out to the natural width of each Blender cut.
   // Bound the entire turned section, including an edge-on twist, so the
   // tails can start side by side without prying the knot away from the wire.
+  const gather = [0.003, 0.006, 0.01, 0.015, 0.02, 0.024];
   for (const start of [1, 26]) {
-    for (let j = 0; j < 3; j++) {
+    for (let j = 0; j < gather.length; j++) {
       let radius = 0;
       for (let i = 0; i < position.count; i++)
         if (row.getX(i) === start + j)
@@ -56,7 +58,7 @@ export function cutPattern(geometry: T.BufferGeometry) {
             radius,
             Math.hypot(position.getX(i), position.getY(i), position.getZ(i)),
           );
-      const scale = Math.min(1, [0.003, 0.006, 0.01][j] / radius);
+      const scale = Math.min(1, gather[j] / radius);
       for (let i = 0; i < position.count; i++)
         if (row.getX(i) === start + j)
           position.setXYZ(
@@ -210,27 +212,57 @@ export function loom() {
   return { data, texture: texture as PoseTexture };
 }
 
+export interface Presentation {
+  current: T.IUniform<PoseTexture>;
+  prior: T.IUniform<PoseTexture>;
+  fraction: T.IUniform<number>;
+}
+
+// The linear path certified by the independent swept-face tests is the
+// line between the final *vertices*. Mixing rotations would take an arc.
 const transform = `
 attribute float seam,cutWidth;
 attribute vec4 peg;
-uniform highp sampler2D spines;
+uniform highp sampler2D spines,priorSpines;
+uniform float poseMix;
 vec3 turn(vec4 q,vec3 v){
   return v+2.*cross(q.xyz, cross(q.xyz,v)+q.w*v);
 }
-vec4 frameAt(int n){return texelFetch(spines,ivec2(2*int(seam)+n,int(peg.w)),0);}
+vec4 sampleRow(highp sampler2D pose,int n){
+  return texelFetch(pose,ivec2(2*int(seam)+n,int(peg.w)),0);
+}
+vec3 clothVertex(vec4 pivot,vec4 rotation){
+  vec3 section=turn(rotation,position*abs(cutWidth));
+  if(seam>0.) section.z*=pivot.w;
+  return pivot.xyz+section;
+}
+vec3 clothNormal(vec4 pivot,vec4 rotation,vec3 source){
+  vec3 n=turn(rotation,source);
+  if(seam>0.){
+    float station=seam>25. ? seam-26. : seam-1.;
+    n.xy*=mix(sqrt(pivot.w),pivot.w,smoothstep(1.,4.,station));
+    n=normalize(n);
+  }
+  return n;
+}
 `;
 
 // Identical cross sections drive the colour and shadow passes.
 export function folded<M extends T.Material>(
   material: M,
-  texture: PoseTexture,
+  poses: Presentation,
   u: { rain: T.IUniform<number>; snow: T.IUniform<number> },
-  atlas?: { texture: T.IUniform<T.DataArrayTexture> },
+  atlas?: { texture: T.IUniform<T.DataArrayTexture>; fibres: T.DataTexture },
 ) {
-  material.customProgramCacheKey = () => "cloth-frame-v3";
+  material.customProgramCacheKey = () => "cloth-frame-v4";
   material.onBeforeCompile = (shader) => {
-    if (atlas) shader.uniforms.writing = atlas.texture;
-    shader.uniforms.spines = { value: texture };
+    if (atlas) {
+      shader.uniforms.writing = atlas.texture;
+      shader.uniforms.fibres = { value: atlas.fibres };
+    }
+    shader.uniforms.spines = poses.current;
+    shader.uniforms.priorSpines = poses.prior;
+    shader.uniforms.poseMix = poses.fraction;
     shader.uniforms.rain = u.rain;
     shader.uniforms.snow = u.snow;
     shader.vertexShader =
@@ -240,64 +272,117 @@ export function folded<M extends T.Material>(
           "#include <beginnormal_vertex>",
           `
         #include <beginnormal_vertex>
-        objectNormal=turn(frameAt(1),objectNormal);
+        vec3 faceNow=clothNormal(sampleRow(spines,0),sampleRow(spines,1),objectNormal);
+        if(poseMix<1. && seam>0.){
+          vec3 before=clothNormal(sampleRow(priorSpines,0),sampleRow(priorSpines,1),objectNormal);
+          faceNow=mix(before,faceNow,poseMix);
+        }
+        objectNormal=faceNow;
       `,
         )
         .replace(
           "#include <begin_vertex>",
           `
-        vec4 pivot=frameAt(0);
-        vec3 section=turn(frameAt(1),position*abs(cutWidth));
-        if(seam>0.)section.z*=pivot.w;
-        vec3 transformed=peg.xyz+pivot.xyz+section;
+        vec3 pointNow=clothVertex(sampleRow(spines,0),sampleRow(spines,1));
+        if(poseMix<1. && seam>0.){
+          vec3 before=clothVertex(sampleRow(priorSpines,0),sampleRow(priorSpines,1));
+          pointNow=mix(before,pointNow,poseMix);
+        }
+        vec3 transformed=peg.xyz+pointNow;
       `,
         );
+    if (!atlas) return;
     shader.vertexShader =
-      "varying vec2 weave; flat varying float writtenRow;\n" +
+      "varying vec2 threadUv; varying vec2 weave; flat varying float writtenRow;\n" +
       shader.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nweave=uv;writtenRow=cutWidth<0.?peg.w:-1.;",
+        `#include <uv_vertex>
+        weave=uv;
+        writtenRow=cutWidth<0.?peg.w:-1.;
+        // Original UV bands are .001-.009 for the knot, .02-.08 for
+        // the short tail and .1-1 for the longer writing surface.
+        float runs=seam<.5 ? (uv.y-.001)*145. : seam<25.5 ? (uv.y-.1)*5.9 : (uv.y-.02)*52.;
+        threadUv=vec2(uv.x,runs)+fract(peg.xy*vec2(7.2,16.37));`,
       );
     shader.fragmentShader =
       inkHeader +
-      "\nuniform float rain,snow;\n" +
+      "\nvarying vec2 threadUv; uniform sampler2D fibres; uniform float rain,snow;\n" +
       shader.fragmentShader
         .replace(
           "#include <color_fragment>",
           `
         #include <color_fragment>
-        ${inkFragment}
-        float border=min(weave.x,1.-weave.x);
-        float band=1.-smoothstep(.008,.036,border);
+        float fibre = texture(fibres,threadUv).r-.5;
+        float edge = min(weave.x,1.-weave.x);
+        float pixel = max(fwidth(weave.x),.001);
+        float bound = 1.-smoothstep(.012,.032+pixel,edge);
+        float piping = 1.-smoothstep(.004,.012+pixel,abs(edge-.036));
+        float detail = 1.-smoothstep(.035,.19,pixel);
         float s=weave.y>.09?(weave.y-.1)/.9:(weave.y-.02)/.06;
-        float line=s*1460.;
-        float rib=cos(line)*.056*(1.-smoothstep(.7,3.,fwidth(line)));
-        float valley=.76+.24*smoothstep(-.05,.16,s);
-        diffuseColor.rgb*=valley*(1.+rib-.16*band-.13*rain);
+        float throat = smoothstep(.0,.19,s);
+        float fold = weave.y<.015 ? .89 : mix(.69,1.,throat);
+        float stitch=(.085*piping-.17*bound)*detail;
+        diffuseColor.rgb*=fold*(1.+stitch+.82*fibre-.115*rain);
+        ${inkFragment}
+      `,
+        )
+        .replace(
+          "#include <lights_fragment_begin>",
+          `
+        float light=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow shade=directionalLightShadows[0];
+          if(shade.shadowIntensity > .001){
+            vec4 coord=vDirectionalShadowCoord[0];
+            #ifdef SHADOWMAP_TYPE_BASIC
+              // The 512px map on entry-level hardware covers more than
+              // half a ribbon per texel. Filter comparisons, never depth.
+              vec3 uvz=coord.xyz/coord.w;
+              if(all(greaterThanEqual(uvz, vec3(0.))) && all(lessThanEqual(uvz, vec3(1.)))){
+                vec2 cell=uvz.xy*shade.shadowMapSize-.5;
+                vec2 f=fract(cell);
+                vec2 texel=1./shade.shadowMapSize;
+                vec2 corner=(floor(cell)+.5)*texel;
+                vec4 depth=vec4(
+                  textureLod(directionalShadowMap[0],corner,0.).r,
+                  textureLod(directionalShadowMap[0],corner+vec2(texel.x,0.),0.).r,
+                  textureLod(directionalShadowMap[0],corner+vec2(0.,texel.y),0.).r,
+                  textureLod(directionalShadowMap[0],corner+texel,0.).r);
+                vec4 pass=step(vec4(uvz.z+shade.shadowBias),depth);
+                vec2 row=mix(pass.xz,pass.yw,f.x);
+                light=mix(1.,mix(row.x,row.y,f.y),shade.shadowIntensity*.79);
+              }
+            #else
+              light=getShadow(directionalShadowMap[0],shade.shadowMapSize,
+                shade.shadowIntensity,shade.shadowBias,shade.shadowRadius,coord);
+            #endif
+          }
+        #endif
+        // The shore has a single shadow-casting sun. Reuse its visibility
+        // for the surface and transmitted light instead of sampling twice.
+        #define getShadow(mapArg,sizeArg,amountArg,biasArg,radiusArg,coordArg) light
+        #include <lights_fragment_begin>
+        #undef getShadow
       `,
         )
         .replace(
           "#include <opaque_fragment>",
           `
         vec3 view=normalize(vViewPosition);
-        float grazing=pow(1.-clamp(abs(dot(normal,view)),0.,1.),3.);
-        vec3 backlight=mat3(viewMatrix)*normalize(vec3(-.47,-.33,1.));
-        float passThrough=max(0.,dot(normal,backlight));
-        float woven=pow(max(0.,dot(normal,normalize(view+backlight))),27.);
-        float directSun=1.-.84*rain-.65*snow;
-        float light=1.;
-        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-          DirectionalLightShadow shade=directionalLightShadows[0];
-          light=getShadow(directionalShadowMap[0],shade.shadowMapSize,
-            shade.shadowIntensity,shade.shadowBias,shade.shadowRadius,vDirectionalShadowCoord[0]);
-        #endif
+        float facing=clamp(abs(dot(normal,view)),0.,1.);
+        float grazing=1.-facing;
+        vec3 through = mat3(viewMatrix)*normalize(vec3(-.47,-.35,1.));
+        float transmission=max(0.,dot(normal,through));
         float skyward=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
-        light=mix(.6,light,directSun);
-        float rim=(.4+.6*light)*directSun*(.19*woven+.13*grazing);
-        outgoingLight*=vec3(.55,.71,.85)*(.85+.28*skyward);
-        outgoingLight+=diffuseColor.rgb*(.23+.37*passThrough*passThrough)*(.30+.70*directSun)*(.62+.38*light);
-        outgoingLight*=.77+.23*light;
-        outgoingLight+=vec3(.95,.91,.85)*rim;
+        float sun=1.-.86*rain-.68*snow;
+        // Thin dyed cloth transmits warm light. Keep grazing glints broad
+        // and tinted, particularly on edge-on strips viewed from the path.
+        float openSky=.82+.18*skyward;
+        float scatter=(.23+.44*sun*transmission)*(.53+.47*light);
+        outgoingLight*=vec3(.56,.70,.81)*openSky*(.76+.24*light);
+        outgoingLight+=diffuseColor.rgb*mix(vec3(.69,.80,.95),vec3(1.15,1.,.89),sun)*scatter;
+        outgoingLight+=mix(diffuseColor.rgb,vec3(.95,.93,.89),.36)
+                     *(.028+.075*sun)*grazing*grazing*(.65+.35*light);
         #include <opaque_fragment>
       `,
         );

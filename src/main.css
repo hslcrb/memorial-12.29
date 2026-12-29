@@ -258,3 +258,38 @@ details {
 summary {
   cursor: pointer;
 }
+
+/* Keep every hit target still, particularly the first stroke on the paper. */
+@keyframes reveal-reading {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(:has(#still:checked)) {
+    dialog[open],
+    dialog[open]::backdrop {
+      animation: reveal-reading 150ms ease-out;
+    }
+    #pointer:not([hidden]) {
+      animation: reveal-reading 90ms ease-out;
+    }
+    dialog button,
+    #swatch {
+      transition:
+        background-color 125ms,
+        color 125ms,
+        filter 110ms;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading,
+  #status,
+  #pointer {
+    transition: none;
+  }
+}

@@ -5,6 +5,7 @@ type Trace = {
   poses: number[];
   widths: number[];
   shadows: number[];
+  mixes: number[];
 };
 declare global {
   interface Window {
@@ -51,6 +52,7 @@ try {
       poses: [],
       widths: [],
       shadows: [],
+      mixes: [],
     });
     const Base = window.Worker;
     window.Worker = class extends Base {
@@ -74,8 +76,14 @@ try {
     const raf = requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (fn) =>
       raf(() => {
-        if (step >= 24) return;
-        t += 55;
+        if (step >= 44) return;
+        // After the quality switch, deliver a steady display clock and
+        // allow each worker job to finish. Do not use this as an FPS test.
+        if (step >= 24 && trace.jobs !== trace.returns) {
+          window.requestAnimationFrame(fn);
+          return;
+        }
+        t += step < 24 ? 55 : 1000 / 60;
         fn(t);
         if (document.querySelector("canvas[data-ready]")) {
           step++;
@@ -86,6 +94,18 @@ try {
         }
       });
     const proto = WebGL2RenderingContext.prototype;
+    const uniforms = new WeakSet<WebGLUniformLocation>();
+    const locate = proto.getUniformLocation;
+    proto.getUniformLocation = function (program, name) {
+      const id = locate.call(this, program, name);
+      if (id && name === "poseMix") uniforms.add(id);
+      return id;
+    };
+    const scalar = proto.uniform1f;
+    proto.uniform1f = function (id, x) {
+      if (step >= 24 && id && uniforms.has(id)) trace.mixes.push(x);
+      return scalar.call(this, id, x);
+    };
     for (const k of [
       "drawElements",
       "drawArrays",
@@ -96,7 +116,8 @@ try {
       Object.defineProperty(proto, k, {
         configurable: true,
         value: function (this: WebGL2RenderingContext, ...args: number[]) {
-          if (!step || step === 22) return Reflect.apply(orig, this, args);
+          if (!step || step === 22 || step === 38)
+            return Reflect.apply(orig, this, args);
         },
       });
     }
@@ -107,7 +128,7 @@ try {
     };
   });
   await p.goto(url);
-  await p.waitForFunction(() => window.budgetTrace.widths.length === 24, null, {
+  await p.waitForFunction(() => window.budgetTrace.widths.length === 44, null, {
     polling: 200,
     timeout: 120000,
   });
@@ -117,6 +138,9 @@ try {
   assert.ok(r.shadows.includes(1024) && r.shadows.includes(512));
   assert.ok(r.widths[0] > r.widths.at(-1)!);
   assert.deepEqual(errors, []);
+  const mixes = [...new Set(r.mixes.map((v) => Number(v.toFixed(3))))];
+  console.log("display fractions submitted to WebGL", mixes);
+  for (const v of [0.25, 0.5, 0.75, 1]) assert.ok(mixes.includes(v));
   console.log(
     "Completed poses",
     r.returns,
