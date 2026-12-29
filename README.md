@@ -4,7 +4,7 @@
 
 [해안으로 가기](https://memorial1229.kr/) · [개발기](https://memorial1229.kr/development/) · [명칭과 색의 근거](docs/sources.md) · [저장 방식](docs/storage.md)
 
-![해 질 무렵 바닷가의 하늘색 리본과 억새](docs/images/tide.jpg)
+![해 질 무렵 바닷가의 하늘색 리본과 억새](docs/images/layers.jpg)
 
 해안은 상상으로 만든 장소입니다. 실제 무안국제공항의 지형과 유족의 글을 재현하지 않았습니다. 이 프로젝트는 독립적인 추모 작업입니다.
 
@@ -16,12 +16,14 @@
 |걷기|길 누르기, 두 손가락 끌기, 휠, 방향키 또는 WASD|
 |리본 읽기와 쓰기|천 또는 매듭을 누르기. 키보드는 대괄호로 앞뒤 리본을 고르고 Enter|
 |글이 있는 리본만 읽기|하늘을 누른 뒤 ‘글 읽기’. 키보드는 Shift와 왼쪽 또는 오른쪽 대괄호|
+|손으로 쓰기|리본에서 ‘손글씨’를 고르고 손가락, 펜 또는 마우스로 쓰기. 기본으로 켜진 ‘정갈하게’를 끄면 원래 획으로 돌아갑니다.|
+|중앙 안내판|하늘을 누르고 ‘언덕 앞 안내판’을 선택하거나 M. 판을 누르거나 Enter로 크게 읽고, M으로 철망에 복귀|
 |새 리본 달기|빈 철망 누르기, Shift와 함께 누르기 또는 N|
 |안내와 움직임 줄이기|하늘 누르기, 화면 길게 누르기 또는 H|
 |날씨|0은 자동. 1부터 5까지 차례로 늦은 오후, 여명, 맑은 낮, 눈, 비|
 |돌아가기|닫기 또는 Esc|
 
-**남긴 글은 공개되고 작성 후 고치거나 지울 수 없습니다.** 한 줄에 80자까지 적을 수 있습니다. 개인 정보는 남기지 마세요. 빈 리본을 선택하면 글을 다시 읽어 본 뒤 공개하는 순서로 진행됩니다. 하늘색, 보라, 노랑, 초록, 주황 외에 원하는 색을 직접 선택할 수 있습니다.
+**남긴 글과 손글씨는 공개되며 저장한 뒤 고치거나 지울 수 없습니다.** 한 줄에 80자까지 적거나 128획까지 그릴 수 있습니다. 이름이나 서명 등 개인 정보는 남기지 마세요. 빈 리본을 선택하면 글을 다시 읽어 본 뒤 공개하는 순서로 진행됩니다. 하늘색, 보라, 노랑, 초록, 주황 외에 원하는 색을 직접 선택할 수 있습니다.
 
 ## 개발과 검증
 
@@ -39,6 +41,10 @@ npm test
 npm run build
 npm run check:browser
 npm run check:shared
+npm run check:pen
+npm run check:marker
+npm run check:budget
+npm run check:motion
 npm run preview
 ```
 
@@ -46,8 +52,8 @@ npm run preview
 
 ## 원본과 배포
 
-- [해안 원본](art/coast.blend)과 [하늘·천·수면 원본](art/air.blend)을 Blender에서 열 수 있습니다. 웹용 모델을 포함하므로 개발 서버만 실행할 때는 Blender가 없어도 됩니다.
-- Blender 4.3.2, NumPy를 포함한 Blender Python, curl을 갖춘 환경에서 `npm run art`로 모델과 하늘을 다시 내보냅니다. 처음 실행하면 외부 CC0 자료를 받습니다. [해안 표면](art/coast.md)과 [하늘 현상](art/README.md)에 세부 조건이 있습니다.
+- [해안 원본](art/coast.blend), [하늘·천·수면 원본](art/air.blend), [안내판 원본](art/marker.blend)을 Blender에서 열 수 있습니다. 웹용 모델을 포함하므로 개발 서버만 실행할 때는 Blender가 없어도 됩니다.
+- Blender 4.3.2, NumPy를 포함한 Blender Python, curl을 갖춘 환경에서 `npm run art`로 모델과 하늘을 다시 내보냅니다. 처음 실행하면 외부 CC0 자료를 받습니다. [해안 표면](art/coast.md), [하늘 현상](art/README.md), [안내판과 글꼴](art/marker.md)에 세부 조건이 있습니다.
 - [개발기 원문](docs/development.md)과 [자료 근거](docs/sources.md)는 빌드할 때 정적 문서가 됩니다. 첫 화면에는 문서 메뉴를 두지 않았습니다.
 - [배포 절차](docs/deployment.md)에는 운영 Worker와 새 인스턴스를 구분해 두었습니다. [저장 규칙](docs/storage.md)과 기존 매듭의 주소를 변경할 때에는 구간별 호환성을 먼저 확인합니다.
 

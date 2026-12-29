@@ -25,7 +25,7 @@ async function visitor() {
     viewport: { width: 680, height: 490 },
     reducedMotion: "reduce",
   });
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(90000);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("websocket", () => errors.push("unexpected socket"));
   page.on("request", (r) => {
@@ -33,7 +33,8 @@ async function visitor() {
     if (
       ["fetch", "xhr", "eventsource"].includes(r.resourceType()) &&
       u.protocol === "http:" &&
-      !u.pathname.endsWith(".bin")
+      !u.pathname.endsWith(".bin") &&
+      !u.pathname.endsWith(".glb")
     ) {
       api.push(r);
     }

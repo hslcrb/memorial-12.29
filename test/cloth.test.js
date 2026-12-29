@@ -100,8 +100,69 @@ test("the projected foreground ribbon stays selectable after leaving and returni
     shore.animate();
     if (segment === 0) {
       assert.equal(at(320, 325).tied, false);
-      assert.equal(at(272, 435).slot, 22);
-      assert.equal(at(281, 379).slot, 22);
+      assert.equal(at(272, 435).slot, 79);
+      assert.equal(at(295, 399).slot, 22);
     }
   }
+});
+
+test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", async (t) => {
+  const { simulation } = await import("../src/simulation.js");
+  const jobs = [];
+  let background,
+    signals = 0;
+  const previous = globalThis.Worker;
+  t.after(() => {
+    if (previous) globalThis.Worker = previous;
+    else delete globalThis.Worker;
+  });
+  globalThis.Worker = class {
+    constructor() {
+      background = this;
+    }
+    postMessage(task, transfer) {
+      jobs.push(structuredClone(task, { transfer }));
+    }
+    terminate() {}
+  };
+  const { texture } = loom();
+  const cloth = simulation(patterns, texture, () => signals++, true);
+  const complete = (n) => {
+    const task = jobs.shift();
+    task.buffer[0] = n;
+    background.onmessage({
+      data: structuredClone(task, { transfer: [task.buffer.buffer] }),
+    });
+  };
+  const here = anchors(0),
+    there = anchors(3);
+  cloth.arrange(here, 0);
+  cloth.advance(0, 0.78);
+  cloth.arrange(there, 3);
+  for (let i = 1; i <= 40; i++) cloth.advance(i / 60, 0.78);
+  assert.equal(jobs.length, 1);
+  assert.equal(texture.image.data[0], 0);
+  complete(1);
+  assert.equal(cloth.advance(1, 0.78), false);
+  assert.equal(jobs[0].center, 3);
+  assert.equal(texture.image.data[0], 0);
+  complete(2);
+  assert.equal(cloth.advance(1, 0.78), true);
+  assert.equal(texture.image.data[0], 2);
+  assert.equal(signals, 2);
+  cloth.arrange(there.slice(), 3);
+  cloth.advance(1.01, 0.78);
+  assert.equal(jobs.length, 0);
+  cloth.advance(1.05, 0.78);
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].patterns, null);
+  assert.equal(jobs[0].spots, undefined);
+  assert.equal(texture.image.data[0], 2);
+  complete(3);
+  assert.equal(cloth.advance(1.05, 0.78), false);
+  assert.equal(texture.image.data[0], 3);
+  background.onerror();
+  assert.equal(cloth.advance(1.05, 0.78), false);
+  assert.ok(texture.image.data.every(Number.isFinite));
+  assert.ok(texture.image.data[3] > 0.8);
 });

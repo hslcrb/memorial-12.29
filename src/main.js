@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { makeWeather } from "./weather.js";
 import { makeShore } from "./shore.js";
 import { sharedRibbons } from "./shared.js";
+import { makeMarker } from "./marker.js";
 import { makeSheet } from "./sheet.js";
 import { closestFree, segmentAt, key } from "./slots.js";
 
@@ -22,6 +23,8 @@ async function start() {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(60, 1, 0.035, 750);
   camera.position.set(0.34, 1.63, 1.44);
+  const compact = navigator.maxTouchPoints > 0 || innerWidth < 700;
+  let level = compact ? 1 : 0;
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -32,9 +35,11 @@ async function start() {
   function size() {
     renderer.setPixelRatio(
       Math.min(
-        1.7,
+        [1.7, 1.25, 1][level],
         devicePixelRatio,
-        Math.sqrt(2400000 / (innerWidth * innerHeight)),
+        Math.sqrt(
+          [2400000, 920000, 580000][level] / (innerWidth * innerHeight),
+        ),
       ),
     );
     renderer.setSize(innerWidth, innerHeight, false);
@@ -58,7 +63,8 @@ async function start() {
   // Use model download time for the first read. A slow shader compilation
   // should not consume the network timeout of an already completed response.
   let shore;
-  let dirty = true;
+  let dirty = true,
+    poseReady = false;
   const shared = sharedRibbons({
     messages,
     active: () => !document.hidden,
@@ -79,8 +85,14 @@ async function start() {
   } catch {
     console.warn("손글씨 글꼴이 없어 기본 글꼴을 씁니다.");
   }
-  const weather = await makeWeather(scene, air, camera);
-  shore = makeShore(scene, coast, air, weather.u, messages);
+  const weather = await makeWeather(scene, air, camera, compact);
+  shore = makeShore(scene, coast, air, weather.u, messages, compact, () => {
+    poseReady = true;
+  });
+  const marker = makeMarker(scene, () => {
+    dirty = true;
+    canvas.dataset.marker = "ready";
+  });
   const raycast = new T.Raycaster();
   const keys = new Set();
   let yaw = camera.aspect < 0.9 ? 0.79 : 0.915,
@@ -130,6 +142,7 @@ async function start() {
   }
   $("written").onclick = () => stepAlongFence(1, true);
   function focus(a) {
+    fenceView = null;
     yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
     pitch = -Math.atan2(
       1.83 - a.y,
@@ -173,15 +186,76 @@ async function start() {
   let hold,
     lastHover = 0,
     shown = false;
+  // The nearest edge of the stone base is at z=3.727. All walking paths
+  // already stop at z=3.5, so no separate physics body is needed.
+  let fenceView = null;
+  function stopWalking() {
+    clearTimeout(hold);
+    contacts.clear();
+    keys.clear();
+    selected = null;
+    destination = null;
+    hint.hidden = true;
+    if (sheet.active()) $("sheet").close();
+  }
+  function faceMarker() {
+    if (canvas.dataset.marker === "failed") return readMarker();
+    stopWalking();
+    if (!fenceView) {
+      const facingFence = Math.cos(yaw) > 0;
+      fenceView = {
+        position: camera.position.clone(),
+        yaw: facingFence ? yaw : 0,
+        pitch: facingFence ? pitch : -0.225,
+      };
+    }
+    camera.position.set(0.1, 1.63, 2.05);
+    const d = marker.target.clone().sub(camera.position);
+    yaw = Math.atan2(d.x, -d.z);
+    pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
+    notify("안내판을 누르거나 Enter로 크게 읽으세요.");
+  }
+  function faceFence() {
+    stopWalking();
+    if (fenceView) {
+      camera.position.copy(fenceView.position);
+      ({ yaw, pitch } = fenceView);
+      fenceView = null;
+    } else {
+      yaw = camera.aspect < 0.9 ? 0.79 : 0.915;
+      pitch = -0.225;
+      camera.position.z = 1.44;
+    }
+    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
+    notify("");
+  }
+  function readMarker() {
+    stopWalking();
+    notify("");
+    marker.open(faceFence);
+  }
+  marker.ready.then((loaded) => {
+    if (loaded) return;
+    canvas.dataset.marker = "failed";
+    if (fenceView && !sheet.active() && !marker.active()) readMarker();
+  });
+  $("marker-find").onclick = faceMarker;
+  $("marker-back").onclick = faceFence;
   canvas.onpointerdown = (e) => {
     selected = null;
     canvas.setPointerCapture(e.pointerId);
     // Capture the actual fold under the fingertip before the next gust.
+    const line = ray(e.clientX, e.clientY);
+    const panel = marker.hit(line);
     contacts.set(e.pointerId, {
       x: e.clientX,
       y: e.clientY,
       moved: false,
-      tie: shore.pick(ray(e.clientX, e.clientY), e.shiftKey),
+      panel,
+      tie: panel ? null : shore.pick(line, e.shiftKey),
     });
     if (contacts.size > 1) for (const p of contacts.values()) p.moved = true;
     clearTimeout(hold);
@@ -213,15 +287,19 @@ async function start() {
     }
     if (e.pointerType !== "mouse" || performance.now() - lastHover < 55) return;
     lastHover = performance.now();
-    const a = shore.pick(ray(x, y));
+    const line = ray(x, y);
+    const a = marker.hit(line) ? "marker" : shore.pick(line);
     canvas.style.cursor = a ? "pointer" : "grab";
     hint.hidden = !a;
     if (a) {
-      hint.textContent = messages.has(key(a))
-        ? "글 읽기"
-        : a.tied
-          ? "리본에 글 남기기"
-          : "새 리본 달기";
+      hint.textContent =
+        a === "marker"
+          ? "안내판 크게 읽기"
+          : messages.has(key(a))
+            ? "글 읽기"
+            : a.tied
+              ? "리본에 글 남기기"
+              : "새 리본 달기";
       hint.style.left = clamp(x + 13, 4, innerWidth - 129) + "px";
       hint.style.top = clamp(y + 17, 4, innerHeight - 39) + "px";
     }
@@ -234,7 +312,8 @@ async function start() {
   canvas.onpointerup = (e) => {
     const p = contacts.get(e.pointerId);
     canvas.onpointercancel(e);
-    if (!p || p.moved) return;
+    if (!p || p.moved || sheet.active() || marker.active()) return;
+    if (p.panel) return readMarker();
     const line = ray(e.clientX, e.clientY);
     const a = p.tie;
     if (a) {
@@ -263,6 +342,7 @@ async function start() {
   addEventListener("keydown", (e) => {
     if (
       sheet.active() ||
+      marker.active() ||
       e.altKey ||
       e.ctrlKey ||
       e.metaKey ||
@@ -271,6 +351,18 @@ async function start() {
       return;
     const k = e.key.toLowerCase();
     hint.hidden = true;
+    if (k === "m" || e.code === "KeyM") {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (
+          Math.cos(yaw) < 0 &&
+          (fenceView || marker.hit(ray(innerWidth / 2, innerHeight / 2)))
+        )
+          faceFence();
+        else faceMarker();
+      }
+      return;
+    }
     if (k === "h" || k === "?") sheet.help();
     if (k === "[" || k === "]" || k === "{" || k === "}") {
       e.preventDefault();
@@ -282,6 +374,11 @@ async function start() {
     }
     if (k === "enter") {
       e.preventDefault();
+      if (
+        marker.hit(ray(innerWidth / 2, innerHeight / 2)) ||
+        (Math.cos(yaw) < 0 && fenceView && !canvas.dataset.marker)
+      )
+        return readMarker();
       sheet.open(selected || nearest(false));
     }
     if (k === "n") sheet.open(nearest(true, selected));
@@ -308,16 +405,37 @@ async function start() {
   });
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
   addEventListener("blur", () => keys.clear());
-  let previousView;
+  let previousView,
+    slow = 0,
+    fast = 0;
+  function balance(dt) {
+    // Hysteresis keeps a single compilation stall or a tab switch from
+    // repeatedly reallocating the drawing buffer.
+    if (!compact || still.checked || !shown) return;
+    slow = dt > 0.038 ? slow + 1 : Math.max(0, slow - 1);
+    fast = dt < 0.022 ? fast + 1 : 0;
+    if (level === 1 ? slow < 18 : fast < 210) return;
+    level = level === 1 ? 2 : 1;
+    slow = fast = 0;
+    weather.setBudget(level);
+    shore.setBudget(level);
+    size();
+    dirty = true;
+  }
   function frame(now) {
     const dt = Math.min(0.1, (now - previous) * 0.001);
     previous = now;
+    if (document.hidden || (shown && (marker.active() || sheet.active()))) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    balance(dt);
     if (!still.checked) {
       time += dt;
       season += dt;
     }
     const p = camera.position;
-    if (!sheet.active()) {
+    if (!sheet.active() && !marker.active()) {
       const held = (k) => (keys.has(k) ? 1 : 0);
       yaw += dt * (held("e") - held("q"));
       const forward = held("w") - held("s"),
@@ -346,7 +464,7 @@ async function start() {
     }
     camera.rotation.set(pitch, -yaw, 0, "YXZ");
     const section = segmentAt(p.x);
-    shore.move(section);
+    if (shore.move(section)) dirty = true;
     shared.move(section);
     // Keep the keyboard and pointer active without redrawing still frames.
     const view = [
@@ -358,11 +476,13 @@ async function start() {
       innerHeight,
       weatherMode.selectedIndex,
     ].join(",");
-    if (still.checked && !dirty && previousView === view) {
+    if (still.checked && !poseReady && !dirty && previousView === view) {
       requestAnimationFrame(frame);
       return;
     }
-    dirty = false;
+    if (dirty || (still.checked && (poseReady || view !== previousView)))
+      weather.invalidate();
+    dirty = poseReady = false;
     previousView = view;
     weather.update(
       time,
@@ -370,7 +490,10 @@ async function start() {
         ? weatherTimes[weatherMode.selectedIndex]
         : season,
     );
-    shore.animate();
+    if (!shore.animate(p.x)) {
+      requestAnimationFrame(frame);
+      return;
+    }
     renderer.render(scene, camera);
     if (!shown) {
       $("loading").style.opacity = "0";
