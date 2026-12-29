@@ -586,5 +586,6 @@ export function makeShore(
     setBudget,
     dispose,
     spots: () => list,
+    occupied: () => layout.length,
   };
 }

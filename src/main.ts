@@ -12,14 +12,30 @@ import { $ } from "./dom.ts";
 import type { Anchor } from "./slots.ts";
 import type { Ribbon } from "./shared.ts";
 
-export async function start(signal: AbortSignal) {
+import type { TrialObserver } from "./trial.ts";
+export async function start(signal: AbortSignal, observer?: TrialObserver) {
+  const trial = observer
+    ? (await import("./trial.ts")).createTrial(observer)
+    : undefined;
+  signal.throwIfAborted();
+  if (trial)
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden)
+          trial.fail(
+            "화면이 가려져 측정을 중단했습니다. 이 창을 열어 둔 채 다시 측정해 주세요.",
+          );
+      },
+      { signal },
+    );
   const listen = <K extends keyof WindowEventMap>(
     event: K,
     handler: (e: WindowEventMap[K]) => void,
   ) => window.addEventListener(event, handler, { signal });
   const canvas = $("place"),
     hint = $("pointer"),
-    messages = new Map<string, Ribbon>();
+    messages = trial?.messages ?? new Map<string, Ribbon>();
   const clamp = T.MathUtils.clamp;
   let timeout: number;
   function notify(text: string, ms = 3200) {
@@ -30,7 +46,7 @@ export async function start(signal: AbortSignal) {
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(60, 1, 0.035, 750);
-  camera.position.set(0.34, 1.63, 1.44);
+  camera.position.set(trial?.x ?? 0.34, 1.63, 1.44);
   const compact = navigator.maxTouchPoints > 0 || innerWidth < 700;
   const budget = displayBudget(
     compact,
@@ -108,19 +124,29 @@ export async function start(signal: AbortSignal) {
   );
   let dirty = true,
     poseReady = false;
-  const shared = sharedRibbons({
-    signal,
-    messages,
-    active: () => !document.hidden,
-    refresh() {
-      initialShore?.refresh();
-      dirty = true;
-    },
-    failed() {
-      if (!$("sheet").open)
-        notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800);
-    },
-  });
+  const shared = trial
+    ? {
+        move: () => {},
+        loaded: new Set<number>(),
+        poll: () => {},
+        reload: async () => {},
+      }
+    : sharedRibbons({
+        signal,
+        messages,
+        active: () => !document.hidden,
+        refresh() {
+          initialShore?.refresh();
+          dirty = true;
+        },
+        failed() {
+          if (!$("sheet").open)
+            notify(
+              "리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.",
+              4800,
+            );
+        },
+      });
   shared.move(segmentAt(camera.position.x));
   const [coast, air] = await Promise.all(["coast", "air"].map(model));
   const pen = new FontFace("Pen", "url(/pen.woff2)");
@@ -223,24 +249,26 @@ export async function start(signal: AbortSignal) {
       Math.hypot(a.x - camera.position.x, camera.position.z),
     );
   }
-  const sheet = makeSheet({
-    signal,
-    messages,
-    nearest,
-    onChange: (a) => {
-      dirty = true;
-      selected = a;
-      if (Math.abs(a.x - camera.position.x) > 2.7) {
-        camera.position.x = a.x;
-        camera.position.z = 1.32;
-      }
-      shore.refresh();
-      focus(a);
-    },
-    reload: shared.reload,
-    loaded: shared.loaded,
-    notify,
-  });
+  const sheet = trial
+    ? { active: () => false, help: () => {}, open: () => {} }
+    : makeSheet({
+        signal,
+        messages,
+        nearest,
+        onChange: (a) => {
+          dirty = true;
+          selected = a;
+          if (Math.abs(a.x - camera.position.x) > 2.7) {
+            camera.position.x = a.x;
+            camera.position.z = 1.32;
+          }
+          shore.refresh();
+          focus(a);
+        },
+        reload: shared.reload,
+        loaded: shared.loaded,
+        notify,
+      });
   $("sheet").addEventListener(
     "close",
     () => {
@@ -252,6 +280,10 @@ export async function start(signal: AbortSignal) {
   const still = $("still");
   still.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const weatherMode = $("weather");
+  if (trial) {
+    still.checked = false;
+    weatherMode.selectedIndex = 5;
+  }
   const weatherTimes = [0, 0, 191, 276, 416, 508];
   function ray(x: number, y: number) {
     raycast.setFromCamera(
@@ -334,6 +366,7 @@ export async function start(signal: AbortSignal) {
   $("marker-find").onclick = faceMarker;
   $("marker-back").onclick = faceFence;
   canvas.onpointerdown = (e) => {
+    if (trial) return;
     selected = null;
     canvas.setPointerCapture(e.pointerId);
     // Capture the actual fold under the fingertip before the next gust.
@@ -357,6 +390,7 @@ export async function start(signal: AbortSignal) {
       }, 720);
   };
   canvas.onpointermove = (e) => {
+    if (trial) return;
     const { clientX: x, clientY: y } = e;
     const p = contacts.get(e.pointerId);
     if (p) {
@@ -422,6 +456,7 @@ export async function start(signal: AbortSignal) {
   };
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onwheel = (e) => {
+    if (trial) return;
     if (e.ctrlKey || e.metaKey) return;
     selected = null;
     camera.position.x += clamp((e.deltaY + e.deltaX) * 0.003, -0.6, 0.6);
@@ -429,6 +464,7 @@ export async function start(signal: AbortSignal) {
     e.preventDefault();
   };
   listen("keydown", (e) => {
+    if (trial) return;
     if (
       sheet.active() ||
       marker.active() ||
@@ -519,7 +555,11 @@ export async function start(signal: AbortSignal) {
       season += dt;
     }
     const p = camera.position;
-    if (!sheet.active() && !marker.active()) {
+    if (trial) {
+      walk += Math.abs(p.x - trial.x);
+      p.x = trial.x;
+      p.y = 1.63 + 0.014 * Math.sin(walk * 6.7);
+    } else if (!sheet.active() && !marker.active()) {
       const held = (k: string) => (keys.has(k) ? 1 : 0);
       yaw += dt * (held("e") - held("q"));
       const forward = held("w") - held("s"),
@@ -581,6 +621,15 @@ export async function start(signal: AbortSignal) {
       return;
     }
     renderer.render(scene, camera);
+    trial?.rendered(
+      now,
+      weather.u.wind.value,
+      level,
+      budget.pressure,
+      canvas.width,
+      canvas.height,
+      shore.occupied(),
+    );
     if (!shown) {
       $("loading").style.opacity = "0";
       canvas.dataset.ready = "true";
