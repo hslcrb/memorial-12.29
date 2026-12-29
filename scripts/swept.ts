@@ -334,7 +334,9 @@ const climate = climateAt(fullRain);
 assert.equal(climate.start, 4);
 assert.equal(climate.mix, 0);
 
-function inspect(compact: boolean) {
+function inspect(rate: 18 | 24 | 36) {
+  const compact = rate !== 36;
+  const model = rate === 18 ? "mobile-low" : compact ? "mobile" : "desktop";
   const patterns = Array.from({ length: 16 }, (_, i) => {
     const source = scene.getObjectByName("Ribbon" + (i || ""));
     assert.ok(source instanceof Mesh);
@@ -345,7 +347,6 @@ function inspect(compact: boolean) {
   const solver = createContacts(profiles(patterns)),
     { data } = loom(),
     raw = new Float32Array(data.length);
-  const rate = compact ? 24 : 36;
   const frames = quick ? 4 : period * rate;
   let center = Infinity;
   let ribbons: Ribbon[] = [];
@@ -414,7 +415,7 @@ function inspect(compact: boolean) {
       counters[k] += stats[k];
     if ((frame + 1) % (rate * 3) === 0)
       console.error(
-        compact ? "mobile" : "desktop",
+        model,
         frame + 1,
         "/",
         frames,
@@ -426,7 +427,7 @@ function inspect(compact: boolean) {
       );
     if (examples.length)
       throw Error(
-        JSON.stringify({ compact, frame, time, x, wind, check, examples }),
+        JSON.stringify({ model, frame, time, x, wind, check, examples }),
       );
     if (
       frame === 0 ||
@@ -462,7 +463,7 @@ function inspect(compact: boolean) {
     );
   }
   return {
-    model: compact ? "mobile" : "desktop",
+    model,
     posesPerSecond: rate,
     frames,
     transitions: frames - 1,
@@ -474,24 +475,38 @@ function inspect(compact: boolean) {
     executionSeconds: Number(((performance.now() - started) / 1000).toFixed(3)),
   };
 }
-const result = {
-  command: quick
-    ? "npm run check:swept -- --quick"
-    : "npm run check:swept -- --save",
-  searchSections: [-10, 10],
-  denseCentreMetres: denseX,
-  anchorsPerMetre: maxAnchors,
-  tiesPerPose: 3 * CAPACITY,
-  rainPreset: fullRain,
-  rainAmount: 1,
-  simulationSecondsPerModel: quick ? undefined : period,
-  walkingMetresPerSecond: speed,
-  turnAtSeconds: period / 2,
-  extraReturnLoadPeak: 0.55,
-  scope:
-    "All occupied near-field faces. Different ribbons including their knots, both tails of each ribbon from their first rows. Continuous linear vertex paths between poses of retained addresses. New addresses tested at arrival. Counts are strip pair events. Excludes one tail against itself, own knot and far impostors. Unresolved intervals fail. Execution is wall time on a local CPU test host, not device FPS.",
-  results: [inspect(true), inspect(false)],
-};
-console.log(JSON.stringify(result, null, 2));
-if (!quick && process.argv.includes("--save"))
-  writeFileSync("docs/swept.json", JSON.stringify(result, null, 2) + "\n");
+function run(low: boolean) {
+  const result = {
+    command:
+      "npm run check:swept -- " +
+      (low ? "--low " : "") +
+      (quick ? "--quick" : "--save"),
+    searchSections: [-10, 10],
+    denseCentreMetres: denseX,
+    anchorsPerMetre: maxAnchors,
+    tiesPerPose: 3 * CAPACITY,
+    rainPreset: fullRain,
+    rainAmount: 1,
+    simulationSecondsPerModel: quick ? undefined : period,
+    walkingMetresPerSecond: speed,
+    turnAtSeconds: period / 2,
+    extraReturnLoadPeak: 0.55,
+    scope:
+      "All occupied near-field faces. Different ribbons including their knots, both tails of each ribbon from their first rows. Continuous linear vertex paths between poses of retained addresses. New addresses tested at arrival. Counts are strip pair events. Excludes one tail against itself, own knot and far impostors. Unresolved intervals fail. Execution is wall time on a local CPU test host, not device FPS.",
+    results: low ? [inspect(18)] : [inspect(24), inspect(36)],
+  };
+  if (!quick && process.argv.includes("--save"))
+    writeFileSync(
+      low ? "docs/swept-low.json" : "docs/swept.json",
+      JSON.stringify(result, null, 2) + "\n",
+    );
+  return result;
+}
+const all = process.argv.includes("--all");
+console.log(
+  JSON.stringify(
+    all ? [run(false), run(true)] : run(process.argv.includes("--low")),
+    null,
+    2,
+  ),
+);
