@@ -1,4 +1,5 @@
 import * as T from "three";
+import { displayBudget, pixelRatio } from "./display-budget.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { makeWeather } from "./weather.ts";
 import { makeShore } from "./shore.ts";
@@ -31,7 +32,12 @@ export async function start(signal: AbortSignal) {
   const camera = new T.PerspectiveCamera(60, 1, 0.035, 750);
   camera.position.set(0.34, 1.63, 1.44);
   const compact = navigator.maxTouchPoints > 0 || innerWidth < 700;
-  let level = compact ? 1 : 0;
+  const budget = displayBudget(
+    compact,
+    navigator.hardwareConcurrency,
+    (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+  );
+  let level = budget.level;
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: !compact,
@@ -40,13 +46,14 @@ export async function start(signal: AbortSignal) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   function size() {
+    canvas.dataset.level = String(level);
     renderer.setPixelRatio(
-      Math.min(
-        [1.7, 1.25, 1][level],
+      pixelRatio(
+        level,
+        budget.pressure,
+        innerWidth,
+        innerHeight,
         devicePixelRatio,
-        Math.sqrt(
-          [2400000, 920000, 580000][level] / (innerWidth * innerHeight),
-        ),
       ),
     );
     renderer.setSize(innerWidth, innerHeight, false);
@@ -128,7 +135,7 @@ export async function start(signal: AbortSignal) {
     console.warn("손글씨 글꼴이 없어 기본 글꼴을 씁니다.");
   }
   signal.throwIfAborted();
-  const weather = await makeWeather(scene, air, camera, compact);
+  const weather = await makeWeather(scene, air, camera, compact, level);
   if (signal.aborted) {
     weather.dispose();
     return;
@@ -144,6 +151,7 @@ export async function start(signal: AbortSignal) {
     () => {
       poseReady = true;
     },
+    level,
   ));
   const marker = makeMarker(
     scene,
@@ -486,20 +494,14 @@ export async function start(signal: AbortSignal) {
   });
   listen("keyup", (e) => keys.delete(e.key.toLowerCase()));
   listen("blur", () => keys.clear());
-  let previousView: string | undefined,
-    slow = 0,
-    fast = 0;
+  let previousView: string | undefined;
   function balance(dt: number) {
-    // Hysteresis keeps a single compilation stall or a tab switch from
-    // repeatedly reallocating the drawing buffer.
-    if (!compact || still.checked || !shown) return;
-    slow = dt > 0.038 ? slow + 1 : Math.max(0, slow - 1);
-    fast = dt < 0.022 ? fast + 1 : 0;
-    if (level === 1 ? slow < 18 : fast < 210) return;
-    level = level === 1 ? 2 : 1;
-    slow = fast = 0;
-    weather.setBudget(level);
-    shore.setBudget(level);
+    if (!compact || still.checked || !shown || !budget.update(dt)) return;
+    if (level !== budget.level) {
+      level = budget.level;
+      weather.setBudget(level);
+      shore.setBudget(level);
+    }
     size();
     dirty = true;
   }
