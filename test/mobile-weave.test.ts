@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { cutPattern, ROWS } from "../src/cloth.ts";
+import { profiles } from "../src/contact.ts";
 import { simplifyPattern } from "../src/mobile-weave.ts";
 
 test("all 16 mobile weaves keep their collision spine, edges and winding", async () => {
@@ -33,7 +34,20 @@ test("all 16 mobile weaves keep their collision spine, edges and winding", async
     assert.ok(index.length < full * 0.55);
     const bands = Array.from({ length: ROWS }, () => new Set());
     for (const i of index) bands[seam.getX(i)].add(uv.getX(i));
-    for (const row of bands.slice(1)) {
+    const [shape] = profiles([pattern]);
+    const expected = Array.from({ length: ROWS }, () => [] as number[]);
+    const live = new Set(index);
+    for (let i = 0; i < seam.count; i++) {
+      const row = seam.getX(i);
+      if (!row || !live.has(i)) continue;
+      const p = geometry.attributes.position;
+      expected[row].push(p.getX(i), p.getY(i), p.getZ(i));
+    }
+    for (let i = 1; i < ROWS; i++) {
+      const row = bands[i];
+      // A decimation change must never remove a visible peak from the
+      // collision shape, or put unused folds back into its hot path.
+      assert.deepEqual(Array.from(shape.sections[i]), expected[i]);
       assert.ok(row.size === 3 || row.size === 4);
       for (const u of [0, 0.5, 1]) assert.ok(row.has(u));
     }
