@@ -35,7 +35,12 @@ const float PI=3.14159265;
 // alone survive reflection by thousands of unresolved surface ripples.
 vec3 plate(sampler2D imageMap,vec2 uv,bool detail) {
   if(!detail) return textureLod(imageMap,uv,3.6-mipBias).rgb;
-  vec3 base=texture2D(imageMap,uv).rgb;
+  // Looking inland crosses atan's +/- pi seam. Its derivative must
+  // follow the short path across the repeating image, not the full width.
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  dx.x-=round(dx.x);
+  dy.x-=round(dy.x);
+  vec3 base=textureGrad(imageMap,uv,dx,dy).rgb;
   return base+.43*(base-textureLod(imageMap,uv,5.4-mipBias).rgb);
 }
 vec3 atmosphere(vec3 ray,bool detail) {
