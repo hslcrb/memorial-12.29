@@ -1,10 +1,11 @@
+import type { Mesh } from "three";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { anchors } from "../src/slots.js";
-import { makeTie, cutPattern, ROWS, loom } from "../src/cloth.js";
-import { profiles, createContacts } from "../src/contact.js";
+import { anchors } from "../src/slots.ts";
+import { makeTie, cutPattern, ROWS, loom } from "../src/cloth.ts";
+import { profiles, createContacts } from "../src/contact.ts";
 
 const model = readFileSync(new URL("../public/air.glb", import.meta.url));
 const { scene } = await new GLTFLoader().parseAsync(
@@ -13,7 +14,7 @@ const { scene } = await new GLTFLoader().parseAsync(
 );
 const shapes = profiles(
   Array.from({ length: 16 }, (_, i) =>
-    cutPattern(scene.getObjectByName("Ribbon" + (i || "")).geometry),
+    cutPattern((scene.getObjectByName("Ribbon" + (i || "")) as Mesh).geometry),
   ),
 );
 
@@ -24,12 +25,13 @@ test("돌풍과 긴 프레임에도 매듭은 그대로, 철망과 곁의 천에
   solver.arrange(full, 0);
   const trace = { onCloth: 0, onWire: 0, held: 0, releases: 0 };
   const row = ROWS * 8;
-  const fixed = [];
+  const fixed: Float32Array[] = [];
   let time = 0;
   for (let i = 0; i < 28; i++) {
     time += i === 12 ? 0.26 : 1 / 24;
     const stats = solver.advance(time, 0.94 + 0.64 * Math.sin(i * 0.17), data);
-    for (const key of Object.keys(trace)) trace[key] += stats[key];
+    for (const key of Object.keys(trace) as (keyof typeof trace)[])
+      trace[key] += stats[key];
     let longest = 0,
       opening = 0;
     for (let p = 0; p < data.length; p += row) {

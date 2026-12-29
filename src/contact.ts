@@ -1,5 +1,7 @@
-import { CAPACITY } from "./slots.js";
-import { ROWS, makeTie, bend } from "./cloth.js";
+import type { Anchor } from "./slots.ts";
+import type { Pattern, Tie } from "./cloth.ts";
+import { CAPACITY } from "./slots.ts";
+import { ROWS, makeTie, bend } from "./cloth.ts";
 
 // The cloth hangs on one side of a fence. Resolve in fence coordinates,
 // from the low/back layers to the high/front ones. This fixes the contact
@@ -15,7 +17,7 @@ const min = Math.min,
   abs = Math.abs,
   sqrt = Math.sqrt;
 const gap = 0.0014;
-const limit = (x, a, b) => min(b, max(a, x));
+const limit = (x: number, a: number, b: number) => min(b, max(a, x));
 const first = [1, 26],
   last = [25, 44];
 
@@ -51,15 +53,15 @@ function meshDepth() {
 
 // Build exact row support from the Blender cross sections once. Rendering
 // and picking use the same row indices. Don't transfer any materials or text.
-export function profiles(patterns) {
+export function profiles(patterns: Pattern[]) {
   return patterns.map(({ geometry, steps }) => {
     const { position, seam } = geometry.attributes;
-    const sections = Array.from({ length: ROWS }, () => []);
+    const sections: number[][] = Array.from({ length: ROWS }, () => []);
     for (let i = 0; i < seam.count; i++) {
       const row = seam.getX(i);
       sections[row].push(position.getX(i), position.getY(i), position.getZ(i));
     }
-    const knot = [],
+    const knot: number[] = [],
       ids = geometry.index.array;
     for (let j = 0; j < ids.length; j += 3)
       if (!seam.getX(ids[j])) knot.push(ids[j], ids[j + 1], ids[j + 2]);
@@ -79,7 +81,16 @@ export function profiles(patterns) {
   });
 }
 
-export function createContacts(patterns) {
+type Profile = ReturnType<typeof profiles>[number];
+function latch() {
+  return { k: 0, age: 0, x: 0, y: 0, z: 0, lost: 0, grip: 0, who: -1, cool: 0 };
+}
+type HeldTie = Tie<Profile> & {
+  latches: ReturnType<typeof latch>[];
+  fresh: boolean;
+};
+
+export function createContacts(patterns: Profile[]) {
   const wire = meshDepth(),
     surface = new Float32Array(cells);
   const owner = new Int32Array(cells),
@@ -136,13 +147,13 @@ export function createContacts(patterns) {
   }
   const state = new Float32Array(step * CAPACITY * 3);
   const previous = new Float32Array(step * CAPACITY * 3);
-  const owners = new Array(CAPACITY * 3);
+  const owners = new Array<HeldTie | undefined>(CAPACITY * 3);
   const boxes = new Int32Array(ROWS * 4),
     required = new Float32Array(ROWS);
   const minZ = new Float32Array(ROWS),
     maxZ = new Float32Array(ROWS);
   const radius = new Float32Array(ROWS);
-  let ties = [],
+  let ties: HeldTie[] = [],
     origin = 0,
     then = -1,
     lastWind = -1;
@@ -155,16 +166,15 @@ export function createContacts(patterns) {
     onWire: 0,
     onCloth: 0,
   };
-  function arrange(spots, center) {
+  function arrange(spots: Anchor[], center: number) {
     origin = center * 6;
     ties = spots.map((a) => {
       const tie = makeTie(a, patterns),
         old = owners[tie.row];
       if (old?.a.segment === a.segment) return old;
-      tie.latches = [{}, {}];
-      tie.fresh = true;
-      owners[tie.row] = tie;
-      return tie;
+      const held = { ...tie, latches: [latch(), latch()], fresh: true };
+      owners[tie.row] = held;
+      return held;
     });
     ties.sort(
       (a, b) =>
@@ -175,7 +185,7 @@ export function createContacts(patterns) {
     );
     knots();
   }
-  function advance(time, wind, out) {
+  function advance(time: number, wind: number, out: Float32Array) {
     const dt = limit(time - then, 1 / 90, 1 / 30);
     if (time === then && !ties.some((t) => t.fresh) && wind === lastWind) {
       out.set(state);

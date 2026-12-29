@@ -1,10 +1,12 @@
+import type { Tie } from "../src/cloth.ts";
+import type { PoseRequest } from "../src/simulation.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as T from "three";
-import { anchors, CAPACITY } from "../src/slots.js";
-import { makeTie, bend, cutPattern, loom, ROWS } from "../src/cloth.js";
+import { anchors, CAPACITY } from "../src/slots.ts";
+import { makeTie, bend, cutPattern, loom, ROWS } from "../src/cloth.ts";
 
 const bytes = readFileSync("public/air.glb");
 const { scene } = await new GLTFLoader().parseAsync(
@@ -12,12 +14,12 @@ const { scene } = await new GLTFLoader().parseAsync(
   "",
 );
 const patterns = Array.from({ length: 16 }, (_, i) =>
-  cutPattern(scene.getObjectByName("Ribbon" + (i || "")).geometry),
+  cutPattern((scene.getObjectByName("Ribbon" + (i || "")) as T.Mesh).geometry),
 );
 const sample = anchors(0)
   .filter((a) => a.tied)
   .map((a) => makeTie(a, patterns));
-const pt = (data, tie, j) =>
+const pt = (data: Float32Array, tie: Tie, j: number) =>
   new T.Vector3().fromArray(data, 8 * (tie.row * ROWS + j));
 
 test("one motion row per slot across the seam, including negative sections", () => {
@@ -57,13 +59,13 @@ test("a fixed knot, two independently moving tails and finite rotations during r
       assert.ok(v.length() < 0.96);
       if (j > 0) assert.ok(v.z >= 0.01299);
     }
-    const d = (j) => pt(data, t, j).sub(pt(before, t, j));
+    const d = (j: number) => pt(data, t, j).sub(pt(before, t, j));
     assert.ok(d(25).distanceTo(d(44)) > 0.001);
   }
 });
 
 test("the projected foreground ribbon stays selectable after leaving and returning across a tile seam", async () => {
-  const { makeShore } = await import("../src/shore.js");
+  const { makeShore } = await import("../src/shore.ts");
   const air = await new GLTFLoader().parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     "",
@@ -91,9 +93,14 @@ test("the projected foreground ribbon stays selectable after leaving and returni
   camera.rotation.set(-0.225, -0.915, 0, "YXZ");
   camera.updateMatrixWorld();
   const cast = new T.Raycaster();
-  const at = (x, y) => {
-    cast.setFromCamera({ x: (2 * x) / 1180 - 1, y: 1 - (2 * y) / 740 }, camera);
-    return shore.pick(cast.ray);
+  const at = (x: number, y: number) => {
+    cast.setFromCamera(
+      new T.Vector2((2 * x) / 1180 - 1, 1 - (2 * y) / 740),
+      camera,
+    );
+    const point = shore.pick(cast.ray);
+    assert.ok(point);
+    return point;
   };
   for (const segment of [0, -9, 0, 12, 0]) {
     shore.move(segment);
@@ -107,28 +114,32 @@ test("the projected foreground ribbon stays selectable after leaving and returni
 });
 
 test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", async (t) => {
-  const { simulation } = await import("../src/simulation.js");
-  const jobs = [];
-  let background,
+  const { simulation } = await import("../src/simulation.ts");
+  const jobs: PoseRequest[] = [];
+  let background: MockWorker,
     signals = 0;
   const previous = globalThis.Worker;
   t.after(() => {
     if (previous) globalThis.Worker = previous;
-    else delete globalThis.Worker;
+    else Reflect.deleteProperty(globalThis, "Worker");
   });
-  globalThis.Worker = class {
+  class MockWorker {
+    onmessage!: (event: { data: PoseRequest }) => void;
+    onerror!: () => void;
     constructor() {
       background = this;
     }
-    postMessage(task, transfer) {
+    postMessage(task: PoseRequest, transfer: Transferable[]) {
       jobs.push(structuredClone(task, { transfer }));
     }
     terminate() {}
-  };
+  }
+  Reflect.set(globalThis, "Worker", MockWorker);
   const { texture } = loom();
   const cloth = simulation(patterns, texture, () => signals++, true);
-  const complete = (n) => {
+  const complete = (n: number) => {
     const task = jobs.shift();
+    assert.ok(task);
     task.buffer[0] = n;
     background.onmessage({
       data: structuredClone(task, { transfer: [task.buffer.buffer] }),
@@ -161,7 +172,7 @@ test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", 
   complete(3);
   assert.equal(cloth.advance(1.05, 0.78), false);
   assert.equal(texture.image.data[0], 3);
-  background.onerror();
+  background!.onerror();
   assert.equal(cloth.advance(1.05, 0.78), false);
   assert.ok(texture.image.data.every(Number.isFinite));
   assert.ok(texture.image.data[3] > 0.8);

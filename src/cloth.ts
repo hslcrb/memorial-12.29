@@ -202,7 +202,7 @@ export function folded<M extends T.Material>(
   material: M,
   texture: PoseTexture,
   u: { rain: T.IUniform<number>; snow: T.IUniform<number> },
-  atlas?: { texture: T.IUniform<T.DataTexture> },
+  atlas?: { texture: T.IUniform<T.DataArrayTexture> },
 ) {
   material.customProgramCacheKey = () => "cloth-frame-v3";
   material.onBeforeCompile = (shader) => {

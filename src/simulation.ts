@@ -1,15 +1,30 @@
-import { profiles, createContacts } from "./contact.js";
+import type { Anchor } from "./slots.ts";
+import type { Pattern, PoseTexture, PoseBuffer } from "./cloth.ts";
+export type Layout = { spots: Anchor[]; center: number };
+export type PoseReply = { revision: number; buffer: PoseBuffer };
+export type PoseRequest = PoseReply &
+  Partial<Layout> & {
+    patterns: ReturnType<typeof profiles> | null;
+    wind: number;
+    time: number;
+  };
+import { profiles, createContacts } from "./contact.ts";
 
 // Two pose buffers, one queued task at most. The renderer keeps the last
 // complete, contact-resolved pose for hit tests while the next is in flight.
-export function simulation(patterns, texture, invalidate, compact) {
+export function simulation(
+  patterns: Pattern[],
+  texture: PoseTexture,
+  invalidate: () => void,
+  compact: boolean,
+) {
   const shapes = profiles(patterns);
   let other = new Float32Array(texture.image.data.length);
-  let worker,
-    local,
+  let worker: Worker | null = null,
+    local: ReturnType<typeof createContacts> | undefined,
     busy = false,
     started = false,
-    arrangement;
+    arrangement: Layout | undefined;
   let revision = 0,
     sent = -1,
     drawn = -1,
@@ -27,11 +42,11 @@ export function simulation(patterns, texture, invalidate, compact) {
   }
   if (typeof Worker !== "undefined") {
     try {
-      worker = new Worker(new URL("./contact.worker.js", import.meta.url), {
+      worker = new Worker("/cloth.worker.js", {
         type: "module",
       });
       worker.onerror = fallback;
-      worker.onmessage = ({ data }) => {
+      worker.onmessage = ({ data }: MessageEvent<PoseReply>) => {
         busy = false;
         other = data.buffer;
         finished = data.revision;
@@ -41,18 +56,20 @@ export function simulation(patterns, texture, invalidate, compact) {
       fallback();
     }
   } else fallback();
-  function arrange(spots, center) {
+  function arrange(spots: Anchor[], center: number) {
+    const last = arrangement;
     if (
-      arrangement &&
-      center === arrangement.center &&
-      spots.length === arrangement.spots.length &&
-      spots.every((a, i) => a === arrangement.spots[i])
+      last &&
+      center === last.center &&
+      spots.length === last.spots.length &&
+      spots.every((a, i) => a === last.spots[i])
     )
       return;
     arrangement = { spots, center };
     revision++;
   }
-  function advance(time, wind) {
+  function advance(time: number, wind: number) {
+    if (!arrangement) return false;
     let changed = false;
     function exchange() {
       if (finished !== revision) return;
@@ -85,11 +102,11 @@ export function simulation(patterns, texture, invalidate, compact) {
             buffer: other,
             ...(next ? arrangement : {}),
             patterns: started ? null : shapes,
-          },
+          } satisfies PoseRequest,
           [other.buffer],
         );
         started = true;
-      } else {
+      } else if (local) {
         if (next) local.arrange(arrangement.spots, arrangement.center);
         local.advance(time, wind, other);
         finished = revision;
@@ -98,5 +115,5 @@ export function simulation(patterns, texture, invalidate, compact) {
     }
     return changed;
   }
-  return { arrange, advance };
+  return { arrange, advance, dispose: () => worker?.terminate() };
 }

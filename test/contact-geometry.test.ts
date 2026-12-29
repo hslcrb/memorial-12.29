@@ -1,12 +1,14 @@
+import type { Mesh } from "three";
+import type { Tie } from "../src/cloth.ts";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Ray, Vector3, Quaternion } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { makeTie, cutPattern, bend, loom, ROWS } from "../src/cloth.js";
-import { createContacts, profiles } from "../src/contact.js";
-import { simplifyPattern } from "../src/mobile-weave.js";
-import { anchors } from "../src/slots.js";
+import { makeTie, cutPattern, bend, loom, ROWS } from "../src/cloth.ts";
+import { createContacts, profiles } from "../src/contact.ts";
+import { simplifyPattern } from "../src/mobile-weave.ts";
+import { anchors } from "../src/slots.ts";
 
 const file = readFileSync("public/air.glb");
 const { scene } = await new GLTFLoader().parseAsync(
@@ -17,8 +19,26 @@ const active = [-1, 0, 1].flatMap((s) => anchors(s).filter((a) => a.tied));
 
 // Rebuild the shader's final positions independently of the solver's
 // raster grid. Include tails that blow into the central metre from outside.
-function triangles(ties, data, solved) {
-  const bands = new Map();
+type Face = {
+  a: Vector3;
+  b: Vector3;
+  c: Vector3;
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+  back: number;
+  front: number;
+  knot: boolean;
+  slot: number;
+};
+type Bands = Map<number, Face[]>;
+function triangles(
+  ties: (Tie & { margin: number })[],
+  data: Float32Array,
+  solved: boolean,
+) {
+  const bands: Bands = new Map();
   const q = new Quaternion(),
     pivot = new Vector3();
   for (const tie of ties) {
@@ -72,7 +92,7 @@ function triangles(ties, data, solved) {
       const first = Math.floor(face.bottom * 25);
       for (let y = first; y <= Math.floor(face.top * 25); y++) {
         if (!bands.has(y)) bands.set(y, []);
-        bands.get(y).push(face);
+        bands.get(y)!.push(face);
       }
     }
   }
@@ -83,7 +103,7 @@ function triangles(ties, data, solved) {
 // Check edges of both triangles against the other's two-sided surface.
 const ray = new Ray(),
   hit = new Vector3();
-function pierces(start, end, t) {
+function pierces(start: Vector3, end: Vector3, t: Face) {
   ray.origin.copy(start);
   ray.direction.subVectors(end, start).normalize();
   if (
@@ -96,10 +116,10 @@ function pierces(start, end, t) {
     hit.distanceToSquared(start) < start.distanceToSquared(end) - 1e-18
   );
 }
-function crosses(a, b) {
+function crosses(a: Face, b: Face) {
   return pierces(a.a, a.b, b) || pierces(a.b, a.c, b) || pierces(a.c, a.a, b);
 }
-function count(bands) {
+function count(bands: Bands) {
   const tally = { tails: 0, knotTail: 0, knots: 0 };
   const examples = new Set();
   for (const [y, faces] of bands) {
@@ -148,7 +168,9 @@ for (const compact of [false, true])
     () => {
       const patterns = Array.from({ length: 16 }, (_, i) => {
         const pattern = cutPattern(
-          scene.getObjectByName("Ribbon" + (i || "")).geometry.clone(),
+          (
+            scene.getObjectByName("Ribbon" + (i || "")) as Mesh
+          ).geometry.clone(),
         );
         return compact ? simplifyPattern(pattern) : pattern;
       });
