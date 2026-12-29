@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import migration from '../migrations/0001_ribbons.sql?raw';
 import extra from '../migrations/0002_extra.sql?raw';
+import pen from '../migrations/0003_handwriting.sql?raw';
 import handler from './index.js';
 
 export class MemorialRibbons extends DurableObject {
@@ -13,6 +14,9 @@ export class MemorialRibbons extends DurableObject {
       }
       if (!sql.exec("SELECT 1 FROM sqlite_schema WHERE name = 'extra'").toArray().length) {
         sql.exec(extra);
+      }
+      if (!sql.exec("SELECT 1 FROM sqlite_schema WHERE name = 'handwriting'").toArray().length) {
+        sql.exec(pen);
       }
     });
     this.db = {

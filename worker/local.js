@@ -22,6 +22,11 @@ function openStore(filename) {
       sqlite.exec(readFileSync(extra, "utf8"));
       sqlite.exec("PRAGMA user_version = 2");
     }
+    if (sqlite.prepare("PRAGMA user_version").get().user_version === 2) {
+      const pen = new URL("../migrations/0003_handwriting.sql", import.meta.url);
+      sqlite.exec(readFileSync(pen, "utf8"));
+      sqlite.exec("PRAGMA user_version = 3");
+    }
     sqlite.exec("COMMIT");
   } catch (error) {
     sqlite.close();
