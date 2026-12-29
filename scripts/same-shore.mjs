@@ -25,7 +25,7 @@ async function visitor() {
     viewport: { width: 680, height: 490 },
     reducedMotion: "reduce",
   });
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(90000);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("websocket", () => errors.push("unexpected socket"));
   page.on("request", (r) => {

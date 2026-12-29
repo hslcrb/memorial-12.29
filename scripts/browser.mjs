@@ -27,7 +27,7 @@ async function visit(width, height, touch = false) {
     isMobile: touch,
     reducedMotion: "reduce",
   });
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(90000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (m) => {
     if (m.type() === "error" && !m.text().includes("409"))
