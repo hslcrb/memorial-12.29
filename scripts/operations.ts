@@ -1,5 +1,7 @@
 // Operator console. No remote destination for alarms and no individual events.
 import { readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { parseArgs } from "node:util";
 const query = `query($zone:String!,$ns:String!,$account:String!,$start:Time!,$end:Time!) {
  viewer {
  accounts(filter:{accountTag:$account}){
@@ -38,12 +40,31 @@ function nonnegative(v: number) {
   return v;
 }
 export function summarize(t: Totals, budget?: number, estimate?: number) {
+  if (t.accounts.length !== 1 || t.zones.length !== 1)
+    throw Error("missing scope");
   const { edge, db, storage } = t.accounts[0];
   const { api, fatal } = t.zones[0];
+  if (
+    edge.length !== 1 ||
+    db.length !== 1 ||
+    storage.length !== 1 ||
+    fatal.length > 1 ||
+    api.length >= 32
+  )
+    throw Error("incomplete aggregates");
+  const seen = new Set<number>();
+  for (const row of api) {
+    const code = row.dimensions.edgeResponseStatus;
+    if (!Number.isInteger(code) || code < 100 || code > 599 || seen.has(code))
+      throw Error("invalid status");
+    seen.add(code);
+    nonnegative(row.count);
+  }
   // Missing aggregates must never produce a green result.
   const e = edge[0].sum,
     d = db[0].sum,
     s = storage[0].sum;
+  nonnegative(d.wallTime);
   const usage = {
     worker: e.requests,
     object: d.requests,
@@ -94,6 +115,74 @@ export function summarize(t: Totals, budget?: number, estimate?: number) {
     warnings,
   };
 }
+type Snapshot = { time: string; counts: Totals };
+// Derive an interval only from two comparable cumulative snapshots. A
+// correction in an adaptive count cannot be interpreted as negative traffic.
+export function interval(previous: Snapshot, current: Snapshot) {
+  const start = new Date(previous.time),
+    end = new Date(current.time);
+  const seconds = (end.getTime() - start.getTime()) / 1000;
+  if (!(seconds > 0)) throw Error("out of order");
+  if (start.toISOString().slice(0, 10) !== end.toISOString().slice(0, 10))
+    return { state: "reset" as const };
+  const a = summarize(previous.counts),
+    b = summarize(current.counts);
+  const walls = (t: Totals) => nonnegative(t.accounts[0].db[0].sum.wallTime);
+  const apiCounts = new Map<number, number>();
+  for (const [snapshot, sign] of [
+    [previous, -1],
+    [current, 1],
+  ] as const)
+    for (const row of snapshot.counts.zones[0].api) {
+      const code = row.dimensions.edgeResponseStatus;
+      apiCounts.set(code, (apiCounts.get(code) ?? 0) + sign * row.count);
+    }
+  const usage = {
+    worker: b.usage.worker - a.usage.worker,
+    object: b.usage.object - a.usage.object,
+    rowsRead: b.usage.rowsRead - a.usage.rowsRead,
+    rowsWritten: b.usage.rowsWritten - a.usage.rowsWritten,
+    duration: b.usage.duration - a.usage.duration,
+  };
+  const errors = {
+    edge: b.errors.edge - a.errors.edge,
+    db: b.errors.db - a.errors.db,
+    site522: b.site522 - a.site522,
+  };
+  const wall = walls(current.counts) - walls(previous.counts);
+  if (
+    [
+      wall,
+      ...apiCounts.values(),
+      ...Object.values(usage),
+      ...Object.values(errors),
+    ].some((x) => x < 0)
+  )
+    return { state: "revised" as const };
+  const total = b.api.total - a.api.total;
+  const limited = b.api.limited - a.api.limited,
+    failed = b.api.failed - a.api.failed;
+  return {
+    state: "ok" as const,
+    from: start.toISOString(),
+    seconds,
+    usage,
+    errors,
+    api: {
+      total,
+      read: apiCounts.get(200) ?? 0,
+      unchanged: apiCounts.get(304) ?? 0,
+      created: apiCounts.get(201) ?? 0,
+      limited,
+      failed,
+      limitedRatio: total ? limited / total : null,
+      failedRatio: total ? failed / total : null,
+    },
+    objectMeanWallUs: usage.object ? wall / usage.object : null,
+    rowsReadPerObjectCall: usage.object ? usage.rowsRead / usage.object : null,
+  };
+}
+
 async function collect() {
   const {
     CF_ZONE_ID: zone,
@@ -124,23 +213,44 @@ async function collect() {
 }
 if (import.meta.main) {
   try {
-    const input = process.argv.includes("--stdin")
-      ? JSON.parse(readFileSync(0, "utf8"))
-      : await collect();
+    const {
+      values: { stdin, watch },
+    } = parseArgs({
+      options: { stdin: { type: "boolean" }, watch: { type: "boolean" } },
+    });
+    if (stdin && watch) throw Error("choose one input");
     const { BUDGET_USD, PROJECTED_USD } = process.env;
-    const result = summarize(
-      input.counts,
-      BUDGET_USD ? Number(BUDGET_USD) : undefined,
-      PROJECTED_USD ? Number(PROJECTED_USD) : undefined,
-    );
-    console.log(
-      JSON.stringify(
-        { through: new Date(input.time).toISOString(), ...result },
-        null,
-        2,
-      ),
-    );
-    if (result.warnings.length) process.exitCode = 2;
+    let previous: Snapshot | undefined;
+    do {
+      const started = Date.now();
+      const input: Snapshot & { previous?: Snapshot } = stdin
+        ? JSON.parse(readFileSync(0, "utf8"))
+        : await collect();
+      const result = summarize(
+        input.counts,
+        BUDGET_USD ? Number(BUDGET_USD) : undefined,
+        PROJECTED_USD ? Number(PROJECTED_USD) : undefined,
+      );
+      const prior = input.previous ?? previous;
+      const recent = prior ? interval(prior, input) : undefined;
+      if (recent?.state === "revised")
+        result.warnings.push("cumulative values revised; skip interval");
+      console.log(
+        JSON.stringify(
+          { through: new Date(input.time).toISOString(), ...result, recent },
+          null,
+          watch ? 0 : 2,
+        ),
+      );
+      if (!watch) {
+        if (result.warnings.length) process.exitCode = 2;
+        break;
+      }
+      if (result.warnings.length)
+        console.error("운영 경고", result.warnings.join(", "));
+      previous = input;
+      await sleep(Math.max(0, 300000 - (Date.now() - started)));
+    } while (watch);
   } catch {
     console.error(
       "집계를 확인하지 못했습니다. 읽기 권한과 입력 범위를 점검하세요.",
