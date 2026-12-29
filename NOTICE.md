@@ -1,6 +1,8 @@
 # 공개 범위와 출처
 
-- 이 저장소에서 새로 작성한 브라우저·서버 코드, Blender 생성 스크립트, 도구와 테스트는 [MIT](LICENSE)로 배포한다.
+- v1.6.0부터 이 프로젝트가 권리를 가진 브라우저·서버 코드, Blender 생성 스크립트, 도구와 테스트에는 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)를 적용한다. 식별자는 `LicenseRef-MITNC-1.0`이다. [원문과 적용 지침](https://github.com/the-shop/mitnc/tree/v1.0)에 따라 저작권자 표기를 바꾸었다. 복제·재배포와 파생물에 적용되는 고지·제외 조건은 제1절과 제2절을 따른다.
+- [v1.5.0](https://github.com/hslcrb/memorial-12.29/tree/v1.5.0)까지 MIT로 배포된 코드의 기존 이용 허락은 유지된다. 당시 코드에 대한 [MIT 고지](LICENSES/legacy-MIT.txt)를 보존했다. 이 고지는 이후에 추가된 코드를 MIT로 선택해 이용할 수 있다는 뜻이 아니다.
+- [GitHub 마크](public/github-mark.svg)는 GitHub Inc.의 [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-24.svg) 원본이며 [별도 MIT 고지](LICENSES/octicons.txt)를 따른다. GitHub 저장소로 연결하는 표식으로만 사용한다. GitHub 상표에 대한 권리는 해당 권리자에게 있다.
 - 이 프로젝트에서 새로 만든 3D 조형, 질감, 렌더링, 개발기 본문과 직접 촬영한 테스트 화면은 [CC BY 4.0](LICENSES/CC-BY-4.0.txt)으로 공개한다. 재사용할 때에는 **hslcrb 및 memorial-12.29 기여자, [원본](https://github.com/hslcrb/memorial-12.29), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**을 밝히고 변경한 부분을 표시해 달라.
 - 기존 저장소의 [ribbon-base.svg](https://github.com/hslcrb/memorial-12.29/blob/18f5978/ribbon-base.svg)와 최초 README에는 새 라이선스를 소급 적용하지 않는다. 원본 저작자의 권리를 존중하며 별도 이용 허락이 필요한 경우에는 저작자에게 확인한다.
 - 외부 모래 자료는 [해안 모델](art/coast.md)에, 환경광 자료는 [자산 설명](art/README.md)에 원본을 표시했다. Poly Haven의 원본은 CC0이다. [명칭과 색의 근거](docs/sources.md)에 연결한 기사와 사진은 각 권리자에게 귀속된다. 해당 보도 사진은 장면에 포함하지 않았다.

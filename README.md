@@ -20,6 +20,7 @@
 |중앙 안내판|하늘을 누르고 ‘언덕 앞 안내판’을 선택하거나 M. 판을 누르거나 Enter로 크게 읽고, M으로 철망에 복귀|
 |새 리본 달기|빈 철망 누르기, Shift와 함께 누르기 또는 N|
 |안내와 움직임 줄이기|하늘 누르기, 화면 길게 누르기 또는 H|
+|GitHub 저장소|하늘을 누르거나 H로 이용 안내를 열고 하단의 하늘색 옥토캣을 선택하면 새 탭에서 열립니다.|
 |날씨|0은 자동. 1부터 5까지 차례로 늦은 오후, 여명, 맑은 낮, 눈, 비|
 |돌아가기|닫기 또는 Esc|
 
@@ -41,6 +42,7 @@ npm run typecheck
 npm test
 npm run build
 npm run check:browser
+npm run check:notice
 npm run check:shared
 npm run check:pen
 npm run check:marker
@@ -70,4 +72,10 @@ npm run preview
 
 동작 오류를 발견하면 GitHub 이슈에 기기, 브라우저, 재현 순서를 남겨 주세요. 다른 사람이 작성한 추모 글이나 개인정보는 공개 이슈에 옮기지 마세요. 검증용 글은 로컬에서만 작성합니다.
 
-새 코드에는 [MIT](LICENSE), 직접 만든 조형과 개발기에는 [CC BY 4.0](LICENSES/CC-BY-4.0.txt)을 적용합니다. 방문자 글과 기존 SVG, 외부 자료, 글꼴에 관한 범위는 [NOTICE](NOTICE.md)에서 확인할 수 있습니다.
+### 코드 이용 조건
+
+v1.6.0부터 프로젝트 코드에 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)를 적용합니다. 소스는 공개합니다. 제2절에서 Anthropic과 그 관계사 등 특정 당사자에 대한 이용 허락을 제외하므로 [OSI 오픈소스 정의 제5항](https://opensource.org/osd)에는 부합하지 않습니다.
+
+독립적인 이용자는 자신의 목적에 맞는 도구를 선택할 수 있습니다. 복제하거나 재배포할 때에는 저작권과 이용 허락 고지를 포함하고, 파생물에도 제2절의 제외 조건을 유지해야 합니다. 정확한 범위는 [전문](LICENSE)을 확인하세요.
+
+v1.5.0까지 MIT로 받은 코드의 권리는 유지됩니다. 직접 만든 조형과 개발기에는 [CC BY 4.0](LICENSES/CC-BY-4.0.txt)을 적용합니다. 방문자의 글과 손글씨는 배포 대상에서 제외합니다. 기존 리본 SVG, GitHub 마크, 사진과 글꼴 등은 [자료별 조건](NOTICE.md)을 따릅니다.

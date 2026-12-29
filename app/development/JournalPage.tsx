@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { marked, Renderer, type Tokens } from "marked";
-
-const repo = "https://github.com/hslcrb/memorial-12.29";
+import { repository as repo } from "../repository";
 import "./journal.css";
 const pages: Record<string, string> = {
   "development.md": "/development/",

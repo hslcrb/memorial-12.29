@@ -1,6 +1,6 @@
 {
   "name": "memorial-1229",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "preview": "tsx scripts/preview.ts",
     "art": "blender -b -t 3 --python-exit-code 1 -P art/coast.py && blender -b -t 3 --python-exit-code 1 -P art/air.py && blender -b -t 1 --python-exit-code 1 -P art/marker.py",
     "check:browser": "node scripts/browser.ts",
+    "check:notice": "node scripts/notice.ts",
     "check:shared": "node scripts/same-shore.ts",
     "check:pen": "tsx scripts/pen.ts",
     "check:marker": "tsx scripts/marker.ts",
@@ -43,5 +44,5 @@
     "tsx": "4.23.16",
     "typescript": "5.9.3"
   },
-  "license": "MIT"
+  "license": "SEE LICENSE IN LICENSE"
 }
