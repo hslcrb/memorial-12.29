@@ -1,9 +1,10 @@
+import { Mesh } from "three";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { cutPattern, ROWS } from "../src/cloth.js";
-import { simplifyPattern } from "../src/mobile-weave.js";
+import { cutPattern, ROWS } from "../src/cloth.ts";
+import { simplifyPattern } from "../src/mobile-weave.ts";
 
 test("all 16 mobile weaves keep their collision spine, edges and winding", async () => {
   const file = readFileSync("public/air.glb");
@@ -15,6 +16,7 @@ test("all 16 mobile weaves keep their collision spine, edges and winding", async
     after = 0;
   for (let style = 0; style < 16; style++) {
     const mesh = scene.getObjectByName("Ribbon" + (style || ""));
+    assert.ok(mesh instanceof Mesh);
     const pattern = cutPattern(mesh.geometry);
     const { geometry, center, steps } = pattern;
     const attributes = { ...geometry.attributes };
@@ -40,7 +42,7 @@ test("all 16 mobile weaves keep their collision spine, edges and winding", async
     // hitch has independent connected components and no bridges to a tail.
     const long = seam.array.indexOf(1),
       short = seam.array.indexOf(26);
-    const part = (i) =>
+    const part = (i: number) =>
       i < 105 ? 0 : i < 210 ? 1 : i < long ? 2 : i < short ? 3 : 4;
     for (let i = 0; i < index.length; i += 3) {
       const a = index[i],

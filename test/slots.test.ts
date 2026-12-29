@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchors, closestFree, key, segmentAt } from "../src/slots.js";
+import { anchors, closestFree, key, segmentAt } from "../src/slots.ts";
 
 test("the same place has the same name from both directions", () => {
   assert.deepEqual([-3.1, -3, 2.999, 3].map(segmentAt), [-1, 0, 0, 1]);
@@ -36,7 +36,7 @@ test("selecting bare fence skips tied ribbons, including new ones", () => {
   const taken = new Map();
   for (let i = 0; i < 16; i++) {
     const p = closestFree(a, taken, 0, 1);
-    assert.ok(!p.tied && !taken.has(key(p)));
+    assert.ok(p && !p.tied && !taken.has(key(p)));
     taken.set(key(p), true);
   }
   assert.equal(closestFree(a, taken, 0, 1), undefined);

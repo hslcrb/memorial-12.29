@@ -1,16 +1,26 @@
+export type Address = { segment: number; slot: number };
+export type Anchor = Address & {
+  tied: boolean;
+  x: number;
+  y: number;
+  length: number;
+  twist: number;
+  seed: number;
+};
+
 export const CAPACITY = 192;
 export const SKY = "#83cdf2";
-export const segmentAt = (x) => Math.floor((x + 3) / 6);
-export const key = (a) => a.segment + ":" + a.slot;
+export const segmentAt = (x: number) => Math.floor((x + 3) / 6);
+export const key = (a: Address) => a.segment + ":" + a.slot;
 
 // The stored (segment,slot) always maps to the same wire crossing.
 // Never include camera position, weather or occupancy in this sequence.
-export function anchors(segment) {
+export function anchors(segment: number): Anchor[] {
   let seed = Math.imul(segment + 57, 2654435761);
   const random = () =>
     ((seed = Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  const points = [];
-  const occupied = new Set();
+  const points: Anchor[] = [];
+  const occupied = new Set<string>();
   for (let slot = 0; slot < 96; slot++) {
     let col, row, point;
     do {
@@ -80,8 +90,13 @@ export function anchors(segment) {
   }
   return points;
 }
-export function closestFree(list, messages, x, y) {
-  const d = (a) => Math.hypot(a.x - x, a.y - y);
+export function closestFree(
+  list: Anchor[],
+  messages: ReadonlyMap<string, unknown>,
+  x: number,
+  y: number,
+): Anchor | undefined {
+  const d = (a: Anchor) => Math.hypot(a.x - x, a.y - y);
   return list
     .filter((a) => !a.tied && !messages.has(key(a)))
     .sort((a, b) => d(a) - d(b))[0];

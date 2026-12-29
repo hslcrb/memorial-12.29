@@ -1,6 +1,7 @@
-import { inkHeader, inkFragment } from "./inscription.js";
+import type { Anchor } from "./slots.ts";
+import { inkHeader, inkFragment } from "./inscription.ts";
 import * as T from "three";
-import { CAPACITY } from "./slots.js";
+import { CAPACITY } from "./slots.ts";
 
 // Blender exports two ribbons of quads and a compressed knot per shape.
 // Keep the bent cross-sections, split off only their centre paths for motion.
@@ -8,9 +9,10 @@ export const ROWS = 1 + 25 + 19;
 const WIDTH = ROWS * 2;
 const clamp = T.MathUtils.clamp;
 const { sin, cos } = Math;
-export const styleOf = (a) => Math.floor(a.seed * 16);
+export const styleOf = (a: Anchor) => Math.floor(a.seed * 16);
 
-export function cutPattern(geometry) {
+export function cutPattern(geometry: T.BufferGeometry) {
+  if (!geometry.index) throw Error("Expected indexed Blender cloth");
   const { position, uv } = geometry.attributes;
   const row = new T.BufferAttribute(new Float32Array(position.count), 1);
   const center = [new T.Vector3()];
@@ -43,10 +45,17 @@ export function cutPattern(geometry) {
     );
   }
   geometry.setAttribute("seam", row);
-  return { geometry, steps, center };
+  return {
+    geometry: geometry as T.BufferGeometry & { index: T.BufferAttribute },
+    steps,
+    center,
+  };
 }
 
-export function makeTie(a, patterns) {
+export type Pattern = ReturnType<typeof cutPattern>;
+type Shape = Pick<Pattern, "steps">;
+export type Tie<P extends Shape = Pattern> = ReturnType<typeof makeTie<P>>;
+export function makeTie<P extends Shape>(a: Anchor, patterns: P[]) {
   const phase = 2 * Math.PI * a.seed;
   const x = a.x - 6 * a.segment;
   // Match the few millimetres of sag in the zinc strands in art/coast.py.
@@ -88,7 +97,7 @@ const rot = new T.Quaternion(),
   angles = new T.Euler(0, 0, 0, "XZY");
 const offset = new T.Vector3(),
   head = new T.Vector3();
-function put(data, index, size) {
+function put(data: Float32Array, index: number, size: number) {
   head.toArray(data, index);
   data[index + 3] = size;
   rot.toArray(data, index + 4);
@@ -97,7 +106,12 @@ function put(data, index, size) {
 // Rotate each small link, then integrate from the knot. A gust cannot stretch a
 // tail by pulling the tip away from the wire. Both ends feel the same weather,
 // with a different delay, twist, lift and amount of shelter for each.
-export function bend(tie, time, wind, data) {
+export function bend(
+  tie: Tie<Shape>,
+  time: number,
+  wind: number,
+  data: Float32Array,
+) {
   const {
     a,
     phase,
@@ -159,6 +173,8 @@ export function bend(tie, time, wind, data) {
   }
 }
 
+export type PoseBuffer = Float32Array<ArrayBuffer>;
+export type PoseTexture = T.DataTexture & { image: { data: PoseBuffer } };
 export function loom() {
   const data = new Float32Array(WIDTH * 4 * 3 * CAPACITY);
   const texture = new T.DataTexture(
@@ -168,7 +184,7 @@ export function loom() {
     T.RGBAFormat,
     T.FloatType,
   );
-  return { data, texture };
+  return { data, texture: texture as PoseTexture };
 }
 
 const transform = `
@@ -182,7 +198,12 @@ vec4 frameAt(int n){return texelFetch(spines,ivec2(2*int(seam)+n,int(peg.w)),0);
 `;
 
 // Identical cross sections drive the colour and shadow passes.
-export function folded(material, texture, u, atlas) {
+export function folded<M extends T.Material>(
+  material: M,
+  texture: PoseTexture,
+  u: { rain: T.IUniform<number>; snow: T.IUniform<number> },
+  atlas?: { texture: T.IUniform<T.DataTexture> },
+) {
   material.customProgramCacheKey = () => "cloth-frame-v3";
   material.onBeforeCompile = (shader) => {
     if (atlas) shader.uniforms.writing = atlas.texture;

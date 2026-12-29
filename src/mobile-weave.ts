@@ -1,6 +1,7 @@
+import type {Pattern} from "./cloth.ts";
 // art/air.py emits row-major grids. Keep the original vertices, UVs, normals
 // and cloth solver stations for rendering, shadow casting and picking alike.
-export function simplifyPattern(pattern) {
+export function simplifyPattern(pattern:Pattern) {
   const { geometry } = pattern;
   const { position: p, seam, uv } = geometry.attributes;
   const longStart = seam.array.indexOf(1);
@@ -11,9 +12,9 @@ export function simplifyPattern(pattern) {
     p.count !== shortStart + 5 * 19
   )
     return pattern;
-  const indices = [];
-  const sq = (x) => x * x;
-  function error(i, a, b, t) {
+  const indices:number[] = [];
+  const sq = (x:number) => x * x;
+  function error(i:number,a:number,b:number,t:number) {
     return (
       sq(p.getX(i) - ((1 - t) * p.getX(a) + t * p.getX(b))) +
       sq(p.getY(i) - ((1 - t) * p.getY(a) + t * p.getY(b))) +
@@ -23,7 +24,7 @@ export function simplifyPattern(pattern) {
 
   // Keep both selvages and the spine. Where the crown departs from the
   // chord by more than 1.5 mm, spend a fourth sample on the strongest fold.
-  function crossSection(base, width) {
+  function crossSection(base:number,width:number) {
     const mid = (width - 1) / 2;
     let peak = sq(0.0015),
       extra = -1;
@@ -41,8 +42,8 @@ export function simplifyPattern(pattern) {
     return row;
   }
 
-  function grid(start, width, rows, knot = false) {
-    let prev;
+  function grid(start:number,width:number,rows:number,knot=false) {
+    let prev:number[]|undefined;
     for (let j = 0; j < rows; j++) {
       const base = start + j * width;
       if (knot && prev && base - prev[0] === width && j < rows - 1) {
@@ -55,7 +56,7 @@ export function simplifyPattern(pattern) {
         )
           continue;
       }
-      const next = crossSection(base, width);
+      const next = crossSection(base:number,width:number);
       if (prev) {
         // Stitch unequal rows in UV order. At equal U take the lower row
         // first, matching Blender's diagonal and winding in art/air.py.
