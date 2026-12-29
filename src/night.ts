@@ -37,9 +37,11 @@ export const visibility = `
 uniform sampler2D noiseField;
 uniform vec4 drift;
 uniform float snow,rain;
+uniform vec3 moon;
 ${decks}
 float starVisibility(vec3 ray){
-  return openNight(winterClouds(ray).x)*smoothstep(.005,.11,ray.y);
+  return openNight(winterClouds(ray).x)*smoothstep(.005,.11,ray.y)
+    *smoothstep(.011,.014,length(ray-moon));
 }
 `;
 
@@ -58,25 +60,26 @@ vec3 afterDark(vec3 ray,bool detail){
   vec3 c=mix(vec3(.025,.048,.118),vec3(.093,.174,.299),exp(-up*2.1));
   c+=vec3(.22,.133,.090)*nearHorizon;
   c=mix(c,mist*(.57+.43*nearHorizon),snowCloud);
+  c=mix(c,mist,smoothstep(-.69,0.,ray.z)*(1.-smoothstep(.0,.13,up)));
   float radius=length(ray-moon);
   vec3 halo=vec3(.23,.28,.34)*(.35*exp(-radius*5.)+.65*exp(-radius*32.));
   if(!detail) return c+halo*(1.-snowCloud);
   vec2 field=winterClouds(ray);
   float clear=openNight(field.x);
-  float lift=smoothstep(.005,.26,up);
+  float lift=smoothstep(.005,.22,up);
   if(snowCloud<.999){
     vec3 g=galaxy*ray;
     vec2 uv=vec2(.5+atan(g.y,g.x)/(2.*PI),.5+asin(clamp(g.z,-1.,1.))/PI);
     vec2 dx=dFdx(uv),dy=dFdy(uv);
     dx.x-=round(dx.x);dy.x-=round(dy.x);
     vec3 veil=textureGrad(milky,uv,dx,dy).rgb;
-    c+=veil*vec3(.64,.67,.72)*lift*clear;
+    c+=veil*vec3(.73,.78,.84)*lift*clear;
     c+=halo*clear;
     // A thin ivory crescent with a trace of earthshine. Antialias the
     // illuminated and shaded limbs at the actual drawing-buffer size.
     float aa=clamp(fwidth(radius),.0003,.007);
     float disc=1.-smoothstep(.012-aa,.012+aa,radius);
-    float shade=length(ray-moon-vec3(-.006,.003,-.002));
+    float shade=length(ray-moon-vec3(-.0056,.003,-.0031));
     float lit=smoothstep(.012-aa,.012+aa,shade);
     c=mix(c,mix(vec3(.22,.3,.405),vec3(1.,.973,.854),lit),disc*clear);
   }

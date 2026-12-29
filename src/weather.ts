@@ -189,8 +189,8 @@ void main(){
   }
   if(night>0. && rain+snow<1.){
     float streak=max(0.,dot(r,moon));
-    color+=night*(1.-snow-rain)*vec3(.70,.85,1.)*visibility
-      *(.26*pow(streak,42.)+1.5*pow(streak,590.));
+    color+=night*(1.-snow-rain)*vec3(.65,.79,.91)*visibility
+      *(.20*pow(streak,42.)+1.13*pow(streak,590.));
   }
   // Whitecaps break only at steep, high crests. Leave a translucent,
   // ragged fringe around each crest, and a wash of bubbles at the rocks.
@@ -376,7 +376,7 @@ async function uniforms(compact: boolean) {
     fallDistance: { value: 0 },
     fallDrift: { value: 0 },
     night: { value: 0 },
-    moon: { value: new T.Vector3(0.43, 0.24, -0.88).normalize() },
+    moon: { value: new T.Vector3(0.54, 0.164, -0.825).normalize() },
     skyRotation: { value: new T.Matrix3() },
     galaxy: { value: new T.Matrix3() },
     milky: { value: milky },

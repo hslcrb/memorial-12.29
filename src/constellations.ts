@@ -238,7 +238,7 @@ export function makeStars(
         }
         gl_Position=clip.xyww;
         float bright=spark.w;
-        float radius=(.50+.68*bright)*pointScale;
+        float radius=(.58+.68*bright)*pointScale;
         halo=.16*smoothstep(.27,.86,bright);
         gl_PointSize=ceil((4.+34.*halo)*radius);
         widthInRadii=gl_PointSize/radius;
@@ -246,8 +246,8 @@ export function makeStars(
         float low=1.-smoothstep(.02,.45,ray.y);
         float scintillation=1.+(.046+.07*low)*sin(clockTime*4.1+phase)
                               *sin(clockTime*7.7+.53*phase);
-        float transmission=night*starVisibility(ray)*smoothstep(.002,.16,ray.y);
-        tint=spark.rgb*(.14+bright)*scintillation*transmission;
+        float transmission=night*starVisibility(ray)*smoothstep(.002,.12,ray.y);
+        tint=spark.rgb*(.19+bright)*scintillation*transmission;
       }
     `,
     fragmentShader: `

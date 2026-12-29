@@ -123,6 +123,12 @@ export function makeShore(
     new T.BoxGeometry(154, 1.31, 0.045),
     new T.MeshBasicMaterial({ color: 0x89aabb }),
   );
+  // These fogged horizon fillers use unlit materials. Tint the narrow
+  // gaps under the reeds as well as the final spans under moonlight.
+  const sand = base.material.color.clone(),
+    metal = far.material.color.clone();
+  const sandNight = new T.Color(0x242b35),
+    metalNight = new T.Color(0x354866);
   const other = far.clone();
   scene.add(base, far, other);
 
@@ -285,6 +291,9 @@ export function makeShore(
       );
       frustum.setFromProjectionMatrix(matrix);
     }
+    const night = u.night?.value ?? 0;
+    base.material.color.copy(sand).lerp(sandNight, night);
+    far.material.color.copy(metal).lerp(metalNight, night);
     const sun = 0.35 + 0.6 * (u.clearDay?.value ?? 0);
     const fogRange =
       scene.fog instanceof T.FogExp2 ? 2.15 / scene.fog.density : Infinity;
