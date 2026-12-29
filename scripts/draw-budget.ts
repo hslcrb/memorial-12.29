@@ -26,6 +26,13 @@ try {
     hasTouch: true,
     reducedMotion: "reduce",
   });
+  await page.addInitScript(
+    (n) => {
+      Object.defineProperty(navigator, "hardwareConcurrency", { value: n });
+      Object.defineProperty(navigator, "deviceMemory", { value: n });
+    },
+    process.argv.includes("--low") ? 4 : 8,
+  );
   await page.addInitScript(() => {
     const p = WebGL2RenderingContext.prototype;
     const count = (window.draws = { calls: 0, triangles: 0 });
@@ -72,6 +79,7 @@ try {
   await page.waitForFunction(() => !!window.initial, null, { timeout: 90000 });
   console.log(
     await page.evaluate(() => ({
+      level: document.querySelector("canvas")!.dataset.level,
       resolution: [
         document.querySelector("canvas")!.width,
         document.querySelector("canvas")!.height,
