@@ -101,6 +101,7 @@ try {
   await p.locator("#case-state").filter({ hasText: "비공개 처리" }).waitFor();
   await p.tap("#appeal");
   await p.locator("#case-state").filter({ hasText: "재검토" }).waitFor();
+  assert.ok(await p.isHidden("#appeal"));
   assert.equal(posts, 1);
   assert.deepEqual(errors, []);
   console.log(
