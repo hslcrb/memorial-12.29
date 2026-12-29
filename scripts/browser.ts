@@ -1,26 +1,25 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
-import { chromium } from "playwright";
-import { preview } from "vite";
+import { chromium, type Page } from "playwright";
+import { preview } from "./preview.ts";
 
 // Always spin up a disposable, isolated server. Never post examples to the memorial.
-process.env.MEMORIAL_DB = ":memory:";
-const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-const url = "http://127.0.0.1:" + server.httpServer.address().port;
+const server = await preview();
+const url = server.url;
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROMIUM ||
     (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
   args: ["--enable-unsafe-swiftshader"],
 });
-const errors = [];
+const errors: string[] = [];
 const capture = process.env.CAPTURE;
 if (capture) mkdirSync(capture, { recursive: true });
-const shot = async (page, name) => {
+const shot = async (page: Page, name: string) => {
   if (capture)
     await page.screenshot({ path: capture + "/" + name + ".jpg", quality: 93 });
 };
-async function visit(width, height, touch = false) {
+async function visit(width: number, height: number, touch = false) {
   const page = await browser.newPage({
     viewport: { width, height },
     hasTouch: touch,
@@ -44,7 +43,7 @@ async function visit(width, height, touch = false) {
 }
 try {
   const p = await visit(1180, 740);
-  const postFailures = [];
+  const postFailures: number[] = [];
   p.on("response", (r) => {
     if (r.request().method() === "POST" && !r.ok())
       postFailures.push(r.status());
@@ -77,7 +76,7 @@ try {
   assert.equal(await p.locator("#text").inputValue(), message);
   await p.locator("#review").click();
   await p.locator("#save").click();
-  await p.locator("dialog").waitFor({ state: "hidden" });
+  await p.locator("#sheet").waitFor({ state: "hidden" });
   await shot(p, "written-test");
   console.log("pointer hit, edit and confirmed post");
   const reloaded = p.waitForResponse(
@@ -96,15 +95,20 @@ try {
   await p.locator("#text").fill("옆 리본 시험");
   await p.locator("#review").click();
   await p.locator("#save").click();
-  await p.locator("dialog").waitFor({ state: "hidden" });
+  await p.locator("#sheet").waitFor({ state: "hidden" });
   const all = await (
     await p.request.get(url + "/api/ribbons?from=-2&to=2")
   ).json();
   assert.equal(all.ribbons.length, 2);
-  assert.ok(all.ribbons.find((r) => r.color === "#ac83d3" && r.slot >= 32));
+  assert.ok(
+    all.ribbons.find(
+      (r: { color: string; slot: number }) =>
+        r.color === "#ac83d3" && r.slot >= 32,
+    ),
+  );
   await p.keyboard.press("]");
   await p.keyboard.press("Enter");
-  assert.ok(await p.locator("dialog").isVisible());
+  assert.ok(await p.locator("#sheet").isVisible());
   await p.keyboard.press("Escape");
   await p.keyboard.press("n");
   await p.locator("#text").fill("경합 시험");
@@ -132,21 +136,26 @@ try {
   await m.touchscreen.tap(160, 117);
   await m.locator("#new").tap();
   await m.locator("#custom").evaluate((el) => {
+    if (!(el instanceof HTMLInputElement)) throw Error("custom color");
     el.value = "#78d8ac";
     el.dispatchEvent(new Event("input"));
   });
   await m.locator("#text").fill("시험 ".repeat(30));
-  assert.ok((await m.locator("#error").textContent()).includes("80"));
+  assert.ok((await m.locator("#error").textContent())?.includes("80"));
   await m.locator("#text").fill("다른 색 시험");
   await shot(m, "custom-test");
   await m.locator("#review").tap();
   await m.locator("#save").tap();
-  await m.locator("dialog").waitFor({ state: "hidden" });
+  await m.locator("#sheet").waitFor({ state: "hidden" });
   const updated = await (
     await m.request.get(url + "/api/ribbons?from=-2&to=2")
   ).json();
   assert.equal(updated.ribbons.length, 4);
-  assert.ok(updated.ribbons.find((r) => r.color === "#78d8ac"));
+  assert.ok(
+    updated.ribbons.find(
+      (r: { color: string; slot: number }) => r.color === "#78d8ac",
+    ),
+  );
   await m.goto(url + "/development/");
   assert.equal(await m.locator("h1").count(), 1);
   assert.ok(await m.evaluate(() => document.body.scrollWidth <= innerWidth));

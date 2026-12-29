@@ -1,15 +1,11 @@
 // Two independent, stationary visitors on one ephemeral, local shoreline.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { chromium } from "playwright";
-import { preview } from "vite";
+import { chromium, type Page, type Request } from "playwright";
+import { preview } from "./preview.ts";
 
-process.env.MEMORIAL_DB = ":memory:";
-const server = await preview({
-  build: { outDir: process.env.MEMORIAL_DIST || "dist" },
-  preview: { host: "127.0.0.1", port: 0 },
-});
-const url = "http://127.0.0.1:" + server.httpServer.address().port;
+const server = await preview();
+const url = server.url;
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROMIUM ||
@@ -17,8 +13,8 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 });
 
-const errors = [];
-const api = [];
+const errors: string[] = [];
+const api: Request[] = [];
 async function visitor() {
   // browser.newPage() creates an isolated context, with no shared client storage.
   const page = await browser.newPage({
@@ -49,23 +45,25 @@ async function visitor() {
 }
 const posts = () =>
   api.filter((r) => r.method() === "POST").map((r) => r.postDataJSON());
-function observe(page, message) {
+function observe(page: Page, message: string) {
   return page.waitForResponse(
     async (r) =>
       r.url().includes("/api/ribbons?") &&
       r.ok() &&
-      (await r.json()).ribbons.some((row) => row.message === message),
+      (await r.json()).ribbons.some(
+        (row: { message: string }) => row.message === message,
+      ),
   );
 }
-async function draft(page, name, message) {
+async function draft(page: Page, name: RegExp, message: string) {
   await page.keyboard.press("n");
   await page.getByRole("button", { name }).click();
   await page.locator("#text").fill(message);
   await page.locator("#review").click();
 }
-async function save(page) {
+async function save(page: Page) {
   await page.locator("#save").click();
-  await page.locator("dialog").waitFor({ state: "hidden" });
+  await page.locator("#sheet").waitFor({ state: "hidden" });
 }
 
 try {

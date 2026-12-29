@@ -1,10 +1,17 @@
+type Count = { calls: number; triangles: number };
+declare global {
+  interface Window {
+    draws: Count;
+    initial?: Count;
+  }
+}
 // Count actual WebGL submissions, including shadow passes, in a local build.
 // This is not a frame-rate estimate or a test on a physical handset.
-import { preview } from "vite";
+import { preview } from "./preview.ts";
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
-process.env.MEMORIAL_DB = ":memory:";
-const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+const server = await preview();
+const url = server.url;
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROMIUM ||
@@ -27,17 +34,24 @@ try {
       "drawElements",
       "drawArraysInstanced",
       "drawElementsInstanced",
-    ]) {
+    ] as const) {
       const orig = p[name];
-      p[name] = function (mode, ...args) {
-        if (mode === this.TRIANGLES) {
-          count.calls++;
-          count.triangles +=
-            (args[name.includes("Arrays") ? 1 : 0] / 3) *
-            (name.endsWith("Instanced") ? args.at(-1) : 1);
-        }
-        return orig.call(this, mode, ...args);
-      };
+      Object.defineProperty(p, name, {
+        configurable: true,
+        value: function (
+          this: WebGL2RenderingContext,
+          mode: number,
+          ...args: number[]
+        ) {
+          if (mode === this.TRIANGLES) {
+            count.calls++;
+            count.triangles +=
+              (args[name.includes("Arrays") ? 1 : 0] / 3) *
+              (name.endsWith("Instanced") ? args.at(-1)! : 1);
+          }
+          return Reflect.apply(orig, this, [mode, ...args]);
+        },
+      });
     }
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (fn) =>
@@ -54,12 +68,15 @@ try {
       });
   });
   page.on("pageerror", (err) => console.error(err));
-  await page.goto("http://127.0.0.1:" + server.httpServer.address().port);
+  await page.goto(url);
   await page.waitForFunction(() => !!window.initial, null, { timeout: 90000 });
   console.log(
     await page.evaluate(() => ({
-      resolution: [place.width, place.height],
-      ...initial,
+      resolution: [
+        document.querySelector("canvas")!.width,
+        document.querySelector("canvas")!.height,
+      ],
+      ...window.initial,
     })),
   );
 } finally {

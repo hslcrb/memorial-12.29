@@ -1,3 +1,16 @@
+type Trace = {
+  jobs: number;
+  returns: number;
+  max: number;
+  poses: number[];
+  widths: number[];
+  shadows: number[];
+};
+declare global {
+  interface Window {
+    budgetTrace: Trace;
+  }
+}
 // Feed a controlled slow clock to the real application and its Web Worker.
 // Suppress intermediate triangle submissions on software WebGL. Render both
 // boundary frames, inspect drawing buffer sizes and check the live poses.
@@ -5,16 +18,16 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { chromium } from "playwright";
-import { preview } from "vite";
-process.env.MEMORIAL_DB = ":memory:";
-const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+import { preview } from "./preview.ts";
+const server = await preview();
+const url = server.url;
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROMIUM ||
     (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
   args: ["--enable-unsafe-swiftshader"],
 });
-const errors = [];
+const errors: string[] = [];
 try {
   const p = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -28,7 +41,7 @@ try {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
   });
   await p.addInitScript(() => {
-    const trace = (window.budgetTrace = {
+    const trace: Trace = (window.budgetTrace = {
       jobs: 0,
       returns: 0,
       max: 0,
@@ -36,18 +49,21 @@ try {
       widths: [],
       shadows: [],
     });
-    window.Worker = class extends Worker {
-      constructor(...args) {
+    const Base = window.Worker;
+    window.Worker = class extends Base {
+      constructor(...args: ConstructorParameters<typeof Worker>) {
         super(...args);
         this.addEventListener("message", (e) => {
           trace.returns++;
           trace.poses.push(e.data.buffer[25 * 8]);
         });
       }
-      postMessage(...args) {
+      postMessage(
+        ...args: [unknown, (Transferable[] | StructuredSerializeOptions)?]
+      ) {
         trace.jobs++;
         trace.max = Math.max(trace.max, trace.jobs - trace.returns);
-        return super.postMessage(...args);
+        return Reflect.apply(Base.prototype.postMessage, this, args);
       }
     };
     let step = 0,
@@ -60,7 +76,10 @@ try {
         fn(t);
         if (document.querySelector("canvas[data-ready]")) {
           step++;
-          trace.widths.push(document.querySelector("canvas[data-ready]").width);
+          trace.widths.push(
+            document.querySelector<HTMLCanvasElement>("canvas[data-ready]")!
+              .width,
+          );
         }
       });
     const proto = WebGL2RenderingContext.prototype;
@@ -69,11 +88,14 @@ try {
       "drawArrays",
       "drawArraysInstanced",
       "drawElementsInstanced",
-    ]) {
+    ] as const) {
       const orig = proto[k];
-      proto[k] = function (...args) {
-        if (!step || step === 22) return orig.apply(this, args);
-      };
+      Object.defineProperty(proto, k, {
+        configurable: true,
+        value: function (this: WebGL2RenderingContext, ...args: number[]) {
+          if (!step || step === 22) return Reflect.apply(orig, this, args);
+        },
+      });
     }
     const viewport = proto.viewport;
     proto.viewport = function (x, y, w, h) {
@@ -81,7 +103,7 @@ try {
       return viewport.call(this, x, y, w, h);
     };
   });
-  await p.goto("http://127.0.0.1:" + server.httpServer.address().port);
+  await p.goto(url);
   await p.waitForFunction(() => window.budgetTrace.widths.length === 24, null, {
     polling: 200,
     timeout: 120000,
