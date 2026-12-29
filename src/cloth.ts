@@ -258,7 +258,7 @@ export function folded<M extends T.Material>(
   },
   atlas?: { texture: T.IUniform<T.DataArrayTexture>; fibres: T.DataTexture },
 ) {
-  material.customProgramCacheKey = () => "cloth-frame-v4";
+  material.customProgramCacheKey = () => "cloth-frame-v5";
   material.onBeforeCompile = (shader) => {
     if (atlas) {
       shader.uniforms.writing = atlas.texture;
@@ -298,12 +298,12 @@ export function folded<M extends T.Material>(
         );
     if (!atlas) return;
     shader.vertexShader =
-      "varying vec2 threadUv; varying vec2 weave; flat varying float writtenRow;\n" +
+      "attribute float inkTile; varying vec2 threadUv; varying vec2 weave; flat varying float writtenRow;\n" +
       shader.vertexShader.replace(
         "#include <uv_vertex>",
         `#include <uv_vertex>
         weave=uv;
-        writtenRow=cutWidth<0.?peg.w:-1.;
+        writtenRow=cutWidth<0.?inkTile:-1.;
         // Original UV bands are .001-.009 for the knot, .02-.08 for
         // the short tail and .1-1 for the longer writing surface.
         float runs=seam<.5 ? (uv.y-.001)*145. : seam<25.5 ? (uv.y-.1)*5.9 : (uv.y-.02)*52.;

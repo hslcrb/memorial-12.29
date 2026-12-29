@@ -6,7 +6,8 @@ import { drawInk } from "./hand.ts";
 // sections is recycled, so the row alone cannot identify cached writing.
 // Each layer holds twelve adjacent slots. One R8 layer is 184,320 bytes.
 // Even the minimum WebGL2 device supports more than these 48 layers.
-const columns = 12;
+export const inkPageSize = 12;
+const columns = inkPageSize;
 const count = CAPACITY * 3;
 const layers = Math.ceil(count / columns);
 const w = 48,

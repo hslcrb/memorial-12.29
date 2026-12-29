@@ -15,7 +15,7 @@ import {
 import { cutPattern, makeTie, folded, styleOf, ROWS } from "./cloth.ts";
 
 import { weaveMap } from "./weave.ts";
-import { makeAtlas } from "./inscription.ts";
+import { makeAtlas, inkPageSize } from "./inscription.ts";
 import { simulation } from "./simulation.ts";
 import { simplifyPattern } from "./mobile-weave.ts";
 
@@ -40,21 +40,37 @@ function batch(
   geo.setIndex(pattern.geometry.index);
   for (const [k, attr] of Object.entries(pattern.geometry.attributes))
     geo.setAttribute(k, attr);
-  geo.setAttribute(
-    "peg",
-    new T.InstancedBufferAttribute(new Float32Array(4 * count), 4),
-  );
-  geo.setAttribute(
-    "color",
-    new T.InstancedBufferAttribute(new Float32Array(3 * count), 3),
-  );
+  // These values change together when a strand enters/leaves the view.
+  // One dynamic update per affected cut instead of separate buffer writes.
+  const instances = new T.InstancedInterleavedBuffer(
+    new Float32Array(9 * count),
+    9,
+  ).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute("peg", new T.InterleavedBufferAttribute(instances, 4, 0));
+  geo.setAttribute("color", new T.InterleavedBufferAttribute(instances, 3, 4));
   geo.setAttribute(
     "cutWidth",
-    new T.InstancedBufferAttribute(new Float32Array(count), 1),
+    new T.InterleavedBufferAttribute(instances, 1, 7),
+  );
+  geo.setAttribute(
+    "inkTile",
+    new T.InterleavedBufferAttribute(instances, 1, 8),
   );
   geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0.8, 0.16), 4.15);
   geo.instanceCount = 0;
-  const m = new T.Mesh(geo, mat);
+  const m = Object.assign(new T.Mesh(geo, mat), {
+    instances,
+    cameraCount: 0,
+    shadowCount: 0,
+  });
+  // A knot outside the camera can still cast into view. Keep it behind
+  // the camera-visible prefix; the depth pass alone visits that suffix.
+  m.onBeforeShadow = () => {
+    geo.instanceCount = m.shadowCount;
+  };
+  m.onAfterShadow = () => {
+    geo.instanceCount = m.cameraCount;
+  };
   m.matrixAutoUpdate = false;
   m.castShadow = m.receiveShadow = true;
   m.customDepthMaterial = depth;
@@ -62,12 +78,19 @@ function batch(
 }
 
 type Bundle = ReturnType<typeof batch>;
-function place(mesh: Bundle, tie: Tie, color: T.Color, written: boolean) {
+function place(
+  mesh: Bundle,
+  tie: Tie,
+  color: T.Color,
+  written: boolean,
+  tile: number,
+) {
   const { peg, color: rgb, cutWidth } = mesh.geometry.attributes;
   const i = mesh.geometry.instanceCount++;
   peg.setXYZW(i, tie.root.x, tie.root.y, tie.root.z, tie.row);
   rgb.setXYZ(i, color.r, color.g, color.b);
   cutWidth.setX(i, written ? -tie.width : tie.width);
+  mesh.geometry.attributes.inkTile.setX(i, tile);
 }
 
 // Two low-resolution strands per knot in the haze. They keep the close mesh's
@@ -177,13 +200,17 @@ export function makeShore(
     label: string;
     color: T.Color;
     entry?: Ribbon;
-    drawn: boolean;
+    // 0 outside, 1 on camera, 2 shadow caster only.
+    pass: number;
+    cut: number;
+    tile: number;
   }
   interface Span {
     group: T.Object3D;
     light: T.InstancedMesh;
     bundles: Bundle[];
     strands: Strand[];
+    ordered: Strand[];
     near: boolean;
     initialized: boolean;
     cast: boolean;
@@ -240,36 +267,65 @@ export function makeShore(
   function upload(span: Span, clip: boolean, moved: boolean, sun: number) {
     if (!clip && !span.dirty) return;
     const { bundles, strands } = span;
-    let dirty = span.dirty;
+    let dirty = span.dirty ? 0xffff : 0;
     for (const strand of strands) {
       const { tie } = strand;
       const occupied = visible.has(tie.a);
       if (clip && occupied && (span.dirty || moved)) measure(tie);
-      const draw =
-        occupied &&
-        (!clip || inView(frustum, supports[tie.row], span.cast, sun));
-      if (draw !== strand.drawn) dirty = true;
-      strand.drawn = draw;
+      const box = supports[tie.row];
+      const pass = !occupied
+        ? 0
+        : !clip || frustum.intersectsBox(box)
+          ? 1
+          : span.cast && inView(frustum, box, true, sun)
+            ? 2
+            : 0;
+      if (pass !== strand.pass) dirty |= 1 << strand.cut;
+      strand.pass = pass;
     }
     if (!dirty) return;
     span.dirty = false;
-    for (const mesh of bundles) mesh.geometry.instanceCount = 0;
-    for (const { tie, color, entry, drawn } of strands) {
-      if (!drawn) continue;
-      const a = tie.a;
-      place(bundles[styleOf(a)], tie, color, !!entry && !entry.hidden);
-    }
-    for (const mesh of bundles) {
-      const { instanceCount, attributes } = mesh.geometry;
-      mesh.visible = instanceCount > 0;
-      if (!mesh.visible) continue;
-      for (const key of ["peg", "color", "cutWidth"]) {
-        const attr = attributes[key];
-        if (!(attr instanceof T.InstancedBufferAttribute)) continue;
-        attr.clearUpdateRanges();
-        attr.addUpdateRange(0, attr.itemSize * instanceCount);
-        attr.needsUpdate = true;
+    for (let i = 0; i < bundles.length; i++)
+      if (dirty & (1 << i)) bundles[i].geometry.instanceCount = 0;
+    let pages = 0;
+    for (const strand of strands) {
+      const { tie, color, entry, cut, tile } = strand;
+      if (strand.pass !== 1 || !(dirty & (1 << cut))) continue;
+      const written = !!entry && !entry.hidden;
+      if (written) {
+        const page = Math.floor((tile % CAPACITY) / inkPageSize);
+        pages |= 1 << page;
       }
+      place(bundles[cut], tie, color, written, tile);
+    }
+    // Fill a page only once when its first inscription comes into view.
+    // Adjacent positions share a layer, even for randomly numbered anchors.
+    for (let page = 0; pages; page++, pages >>>= 1) {
+      if (!(pages & 1)) continue;
+      const first = page * inkPageSize;
+      for (let j = first; j < first + inkPageSize; j++) {
+        const { tie, tile, entry } = span.ordered[j];
+        if (entry && !entry.hidden)
+          atlas.inscribe({ a: tie.a, row: tile }, entry);
+      }
+    }
+    for (let i = 0; i < bundles.length; i++)
+      if (dirty & (1 << i))
+        bundles[i].cameraCount = bundles[i].geometry.instanceCount;
+    for (const { tie, color, cut, pass, tile } of strands)
+      if (pass === 2 && dirty & (1 << cut))
+        place(bundles[cut], tie, color, false, tile);
+    for (let i = 0; i < bundles.length; i++) {
+      if (!(dirty & (1 << i))) continue;
+      const mesh = bundles[i],
+        { instances, geometry } = mesh;
+      mesh.shadowCount = geometry.instanceCount;
+      geometry.instanceCount = mesh.cameraCount;
+      mesh.visible = mesh.shadowCount > 0;
+      if (!mesh.visible) continue;
+      instances.clearUpdateRanges();
+      instances.addUpdateRange(0, instances.stride * mesh.shadowCount);
+      instances.needsUpdate = true;
     }
   }
 
@@ -329,7 +385,10 @@ export function makeShore(
           dressBank.lod(group, detail, level);
           span.detail = detail;
         }
-        const cast = distance < (level === 2 ? 3.75 : 4.35);
+        // The entry-tier storm shader completely disables direct shadows.
+        const cast =
+          distance < (level === 2 ? 3.75 : 4.35) &&
+          !(level === 2 && u.rain.value >= 0.98);
         if (cast !== span.cast) {
           for (const m of group.children)
             m.castShadow =
@@ -405,7 +464,6 @@ export function makeShore(
         }
         if (!near || !visible.has(a)) continue;
         active.push(tie);
-        if (entry) atlas.inscribe(tie, entry);
       }
       if (!near && changed) distantStrands(span);
       span.near = near;
@@ -452,9 +510,16 @@ export function makeShore(
         const strands = anchors(i).map((a) => ({
           tie: makeTie(a, patterns),
           label: key(a),
-          drawn: false,
+          pass: 0,
+          cut: styleOf(a),
+          tile: 0,
           color: tint(a, false),
         }));
+        // Storage addresses and pose rows remain fixed. Only the private
+        // texture coordinate follows the spatial order of this span.
+        const ordered = strands.slice().sort((x, y) => x.tie.a.x - y.tie.a.x);
+        const first = Math.floor(strands[0].tie.row / CAPACITY) * CAPACITY;
+        for (let j = 0; j < ordered.length; j++) ordered[j].tile = first + j;
         const light = new T.InstancedMesh(
           distant.geo,
           distant.mat,
@@ -471,6 +536,7 @@ export function makeShore(
         span = {
           group,
           strands,
+          ordered,
           light,
           bundles: [],
           near: false,
