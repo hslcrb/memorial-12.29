@@ -133,6 +133,68 @@ try {
   console.log(
     "Two isolated visitors read each other's inscriptions without navigation, presence events or a shared session.",
   );
+  // New visits at the same starting point. Hold both POSTs until the other
+  // tab actually attempts its save, then sever only the successful response.
+  await Promise.all([a.close(), b.close()]);
+  const c = await visitor(),
+    d = await visitor();
+  const words = ["동시 등록 가상 문구 하나", "동시 등록 가상 문구 둘"];
+  await draft(c, /보라/, words[0]);
+  await draft(d, /노랑/, words[1]);
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const status: number[] = [];
+  let arrived = 0;
+  const pages = [c, d];
+  for (const [i, page] of pages.entries()) {
+    await page.route(
+      "**/api/ribbons",
+      async (route) => {
+        if (++arrived === 2) release();
+        await barrier;
+        const response = await route.fetch();
+        status[i] = response.status();
+        if (status[i] === 201) await route.abort("connectionreset");
+        else await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+  }
+  await Promise.all(pages.map((page) => page.locator("#save").click()));
+  await Promise.all(
+    pages.map((page) =>
+      page
+        .locator("#error")
+        .filter({ hasText: /먼저 글이|누가 남겼는지/ })
+        .waitFor(),
+    ),
+  );
+  assert.deepEqual(status.slice().sort(), [201, 409]);
+  const winner = status.indexOf(201);
+  assert.match(
+    await pages[winner].locator("#error").innerText(),
+    /누가 남겼는지/,
+  );
+  for (const [i, page] of pages.entries()) {
+    assert.ok(await page.isVisible("#sheet"));
+    assert.equal(await page.inputValue("#text"), words[i]);
+  }
+  const sent = posts().slice(2);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].segment, sent[1].segment);
+  assert.equal(sent[0].slot, sent[1].slot);
+  const snapshot = await c.request.get(url + "/api/ribbons?from=-4&to=4");
+  const confirmed = (await snapshot.json()).ribbons.filter(
+    (row: { message: string }) => words.includes(row.message),
+  );
+  assert.equal(confirmed.length, 1);
+  assert.equal(confirmed[0].message, words[winner]);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Two simultaneous saves, committed response dropped, one occupied slot and two preserved drafts.",
+  );
 } finally {
   await browser.close();
   await server.close();
