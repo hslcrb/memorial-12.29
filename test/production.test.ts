@@ -63,14 +63,14 @@ test("운영 번들에서 한 자리의 글을 지키고 Durable Object 재시�
     headers: { Origin: "https://other.example" },
   });
   assert.equal(foreign.status, 403);
-  assert.deepEqual(await read(), { ribbons: [] });
+  assert.deepEqual(await read(), { ribbons: [], revision: 0 });
   const race = await Promise.all([post("시험 A"), post("시험 B")]);
   assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
   const { ribbon } = (await race.find((r) => r.status === 201)!.json()) as {
     ribbon: { segment: number; slot: number; color: string; message: string };
   };
   assert.ok(["시험 A", "시험 B"].includes(ribbon.message));
-  assert.deepEqual(await read(), { ribbons: [ribbon] });
+  assert.deepEqual(await read(), { ribbons: [ribbon], revision: 1 });
   assert.equal((await post("🤍".repeat(81))).status, 400);
   assert.equal((await post("시험 C")).status, 429);
   const extra = { ...ribbon, slot: 191, color: "#83cdf2" };
@@ -104,6 +104,7 @@ test("운영 번들에서 한 자리의 글을 지키고 Durable Object 재시�
   assert.equal((await draw({ ...extra, slot: 190 })).status, 409);
   assert.deepEqual(await read(), {
     ribbons: [ribbon, { ...pen, message: "손글씨" }, extra],
+    revision: 3,
   });
   // The emulated rate limiter also persists. Check the slot from a second address.
   assert.equal((await post("시험 D", "192.0.2.2")).status, 409);

@@ -1,7 +1,10 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import worker, { type Database } from "./index.ts";
+import worker, { isApi, type Database } from "./index.ts";
+import { type Access, Metrics } from "./core.ts";
+import { nonce } from "./private.ts";
+import { cleanPrivateData } from "./protection.ts";
 import { createServer, type RequestListener } from "node:http";
 import { Readable } from "node:stream";
 
@@ -32,25 +35,42 @@ function openStore(filename: string): Database & { close(): void } {
       sqlite.exec(readFileSync(pen, "utf8"));
       sqlite.exec("PRAGMA user_version = 3");
     }
+    if (sqlite.prepare("PRAGMA user_version").get()?.user_version === 3) {
+      sqlite.exec(
+        readFileSync(
+          new URL("../migrations/0004_protection.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      sqlite.exec("PRAGMA user_version=4");
+    }
     sqlite.exec("COMMIT");
   } catch (error) {
     sqlite.close();
     throw error;
   }
 
-  // Match the subset of D1 used by the Worker, including the number of changed rows.
+  return { ...sqliteDatabase(sqlite), close: () => sqlite.close() };
+}
+
+export function sqliteDatabase(sqlite: DatabaseSync): Database {
   return {
-    close: () => sqlite.close(),
-    prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return {
-        bind(...args) {
-          return {
-            run: () => ({ success: true, meta: statement.run(...args) }),
-            all: () => ({ success: true, results: statement.all(...args) }),
-          };
-        },
-      };
+    all(query, ...params) {
+      return sqlite.prepare(query).all(...params);
+    },
+    run(query, ...params) {
+      return Number(sqlite.prepare(query).run(...params).changes);
+    },
+    atomic(task) {
+      sqlite.exec("BEGIN IMMEDIATE");
+      try {
+        const result = task();
+        sqlite.exec("COMMIT");
+        return result;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
     },
   };
 }
@@ -61,11 +81,19 @@ export async function localServer(
   handler: RequestListener,
   port = 0,
   filename = ":memory:",
+  bindings: Access = {},
 ) {
   const DB = openStore(filename);
+  const metrics = new Metrics();
+  const env = {
+    DB,
+    metrics,
+    REPORT_KEY: filename === ":memory:" ? nonce() : undefined,
+    ...bindings,
+  };
+  let nextCleanup = 0;
   const server = createServer(async (req, res) => {
-    if (!req.url || req.url.split("?")[0] !== "/api/ribbons")
-      return handler(req, res);
+    if (!req.url || !isApi(req.url.split("?")[0])) return handler(req, res);
     try {
       const url = new URL(req.url, "http://" + req.headers.host);
       const headers = new Headers();
@@ -80,7 +108,11 @@ export async function localServer(
         init.body = Readable.toWeb(req) as ReadableStream<
           Uint8Array<ArrayBuffer>
         >;
-      const response = await worker.fetch(new Request(url, init), { DB });
+      if (Date.now() >= nextCleanup) {
+        cleanPrivateData(DB, Date.now());
+        nextCleanup = Date.now() + 86_400_000;
+      }
+      const response = await worker.fetch(new Request(url, init), env);
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch {

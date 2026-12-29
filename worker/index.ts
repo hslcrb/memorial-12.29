@@ -1,53 +1,21 @@
-type MaybeAsync<T> = T | Promise<T>;
-type Row = Record<string, unknown>;
-export interface Database {
-  prepare(sql: string): {
-    bind(...args: (number | string)[]): {
-      run(): MaybeAsync<{
-        success: boolean;
-        meta?: { changes: number | bigint };
-      }>;
-      all(): MaybeAsync<{ success: boolean; results?: Row[] }>;
-    };
-  };
-}
-export interface WriteLimit {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-export interface ApiBindings {
-  DB: Database;
-  ASSETS?: { fetch(request: Request): MaybeAsync<Response> };
-  WRITE_LIMITER?: WriteLimit;
-}
+import {
+  control,
+  inputOf,
+  json,
+  unavailable,
+  tooMany,
+  validSegment,
+  validSlot,
+  type Access,
+  type ApiBindings,
+  type Database,
+} from "./core.ts";
+import { privateRequest, reviewHint } from "./protection.ts";
+export type { Database, ApiBindings, WriteLimit } from "./core.ts";
 
-const MAX_BYTES = 5120;
-const MAX_TEXT_BYTES = 2048;
 const SKY_BLUE = "#83cdf2";
 const LINK =
   /(?:[a-z][a-z0-9+.-]*:\/\/|https?:|www\.|(?:[\p{L}\p{N}-]+\.)+(?:[a-z]{2,}\b|한국))/iu;
-
-function json(body: unknown, status = 200, headers = {}) {
-  return Response.json(body, {
-    status,
-    headers: {
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      ...headers,
-    },
-  });
-}
-
-function unavailable() {
-  return json({ error: "unavailable" }, 503);
-}
-
-function validSegment(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    Math.abs(value) <= 1_000_000
-  );
-}
 
 function readSegment(params: URLSearchParams, name: string) {
   const values = params.getAll(name);
@@ -56,31 +24,63 @@ function readSegment(params: URLSearchParams, name: string) {
     : NaN;
 }
 
-async function list(params: URLSearchParams, db: Database) {
-  const from = readSegment(params, "from");
-  const to = readSegment(params, "to");
-  if (
-    !validSegment(from) ||
-    !validSegment(to) ||
-    to < from ||
-    to - from >= 21
-  ) {
+function list(request: Request, params: URLSearchParams, db: Database) {
+  const from = readSegment(params, "from"),
+    to = readSegment(params, "to");
+  if (!validSegment(from) || !validSegment(to) || to < from || to - from >= 21)
     return json({ error: "invalid_range" }, 400);
+  const snapshot = db.atomic(() => {
+    const { revision } = control(db);
+    const stamp =
+      db.all(
+        "SELECT MAX(revision) AS last FROM segment_changes WHERE segment BETWEEN ? AND ?",
+        from,
+        to,
+      )[0].last ?? 0;
+    const etag = 'W/"shore-2:' + from + ":" + to + ":" + stamp + '"';
+    const headers = {
+      ETag: etag,
+      "X-Ribbon-Revision": String(revision),
+      "Cache-Control": "no-store",
+    };
+    // Only accept a validator for this exact inclusive range. Never use '*'
+    // to infer that a client has already seen the latest protection decision.
+    if (request.headers.get("If-None-Match") === etag) return { headers };
+    const ribbons = db.all(
+      `
+      WITH entries AS (
+        SELECT segment,slot,color,message,NULL AS ink FROM ribbons WHERE segment BETWEEN ? AND ?
+        UNION ALL SELECT segment,slot,color,message,NULL AS ink FROM extra WHERE segment BETWEEN ? AND ?
+        UNION ALL SELECT segment,slot,color,'손글씨' AS message,ink FROM handwriting WHERE segment BETWEEN ? AND ?
+      )
+      SELECT segment,slot,color,message,ink,0 AS hidden FROM entries e
+      WHERE NOT EXISTS(SELECT 1 FROM protection p WHERE p.segment=e.segment AND p.slot=e.slot)
+      UNION ALL
+      SELECT segment,slot,'#83cdf2','비공개 리본',NULL,1 FROM protection WHERE segment BETWEEN ? AND ?
+      ORDER BY segment,slot`,
+      from,
+      to,
+      from,
+      to,
+      from,
+      to,
+      from,
+      to,
+    );
+    return { headers, ribbons, revision };
+  });
+  if (!snapshot.ribbons)
+    return new Response(null, { status: 304, headers: snapshot.headers });
+  for (const row of snapshot.ribbons) {
+    if (row.ink === null) delete row.ink;
+    if (row.hidden) row.hidden = true;
+    else delete row.hidden;
   }
-  const { success, results } = await db
-    .prepare(
-      `SELECT segment, slot, color, message, NULL AS ink FROM ribbons WHERE segment BETWEEN ? AND ?
-     UNION ALL
-     SELECT segment, slot, color, message, NULL AS ink FROM extra WHERE segment BETWEEN ? AND ?
-     UNION ALL
-     SELECT segment, slot, color, '손글씨' AS message, ink FROM handwriting WHERE segment BETWEEN ? AND ?
-     ORDER BY segment, slot`,
-    )
-    .bind(from, to, from, to, from, to)
-    .all();
-  if (success === false || !Array.isArray(results)) return unavailable();
-  for (const row of results) if (row.ink === null) delete row.ink;
-  return json({ ribbons: results });
+  return json(
+    { ribbons: snapshot.ribbons, revision: snapshot.revision },
+    200,
+    snapshot.headers,
+  );
 }
 
 function validMessage(message: string) {
@@ -105,70 +105,53 @@ function validInk(ink: unknown): ink is string {
   return (ink.length - strokes.length) / 3 <= 1500;
 }
 
-async function readBytes(body: ReadableStream<Uint8Array>) {
-  // Content-Length may be absent. Enforce the cap while consuming the stream too.
-  const buffer = new Uint8Array(MAX_BYTES);
-  let size = 0;
-  const reader = body.getReader();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) return buffer.subarray(0, size);
-    if (size + value.length > MAX_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    buffer.set(value, size);
-    size += value.length;
+async function challenge(request: Request, env: Access) {
+  const siteKey = env.TURNSTILE_SITE_KEY;
+  if (!env.CHALLENGE_LIMITER || !siteKey || !env.TURNSTILE_SECRET) return;
+  const key = request.headers.get("CF-Connecting-IP") || "unknown";
+  if ((await env.CHALLENGE_LIMITER.limit({ key })).success) return;
+  const token = request.headers.get("X-Turnstile-Token");
+  if (token && token.length <= 2048) {
+    // Never send a message, ink, user IP or our URL to the verifier.
+    const response = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        body: new URLSearchParams({
+          secret: env.TURNSTILE_SECRET,
+          response: token,
+        }),
+        signal: AbortSignal.timeout(6000),
+        redirect: "error",
+      },
+    );
+    if (!response.ok) return unavailable();
+    const result = (await response.json()) as {
+      success?: boolean;
+      hostname?: string;
+      action?: string;
+    };
+    if (
+      result.success === true &&
+      result.action === "ribbon" &&
+      result.hostname === new URL(request.url).hostname
+    )
+      return;
   }
+  return json({ error: "challenge", siteKey }, 403);
 }
 
-async function write(request: Request, db: Database, limiter?: WriteLimit) {
-  if (limiter) {
-    const key = request.headers.get("CF-Connecting-IP") || "unknown";
-    const { success } = await limiter.limit({ key });
-    if (!success) return json({ error: "rate_limited" }, 429);
-  }
-  const type = request.headers
-    .get("Content-Type")
-    ?.split(";")[0]
-    .trim()
-    .toLowerCase();
-  if (type !== "application/json")
-    return json({ error: "unsupported_media_type" }, 415);
-  if (Number(request.headers.get("Content-Length")) > MAX_BYTES)
-    return json({ error: "too_large" }, 413);
-  if (!request.body) return json({ error: "invalid_json" }, 400);
-  let input: Record<string, unknown>;
-  let largeText =
-    Number(request.headers.get("Content-Length")) > MAX_TEXT_BYTES;
-  try {
-    const bytes = await readBytes(request.body);
-    if (!bytes) return json({ error: "too_large" }, 413);
-    largeText ||= bytes.length > MAX_TEXT_BYTES;
-    const parsed: unknown = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-    );
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      return json({ error: "invalid_ribbon" }, 400);
-    input = parsed as Record<string, unknown>;
-  } catch {
-    return largeText
-      ? json({ error: "too_large" }, 413)
-      : json({ error: "invalid_json" }, 400);
-  }
-
+async function write(request: Request, env: ApiBindings) {
+  const input = await inputOf(request, true);
+  if (input instanceof Response) return input;
   const ink = input.ink;
   const hand = ink !== undefined;
-  if (!hand && largeText) return json({ error: "too_large" }, 413);
   const { segment, slot } = input ?? {};
   const color =
     typeof input?.color === "string" ? input.color.toLowerCase() : "";
   if (
     !validSegment(segment) ||
-    typeof slot !== "number" ||
-    !Number.isInteger(slot) ||
-    slot < 0 ||
-    slot > 191 ||
+    !validSlot(slot) ||
     !/^#[0-9a-f]{6}$/.test(color) ||
     ((slot < 32 || slot > 47) && color !== SKY_BLUE)
   ) {
@@ -184,44 +167,110 @@ async function write(request: Request, db: Database, limiter?: WriteLimit) {
   if (!hand && !validMessage(message))
     return json({ error: "invalid_message" }, 400);
 
-  // A single statement reserves the slot. The migration ignores occupied keys atomically.
-  const result = await db
-    .prepare(
+  const db = env.DB;
+  const verify = await challenge(request, env);
+  if (verify) return verify;
+  const flag = hand ? "" : reviewHint(message);
+  if (flag) await env.scheduleCleanup?.();
+  return db.atomic(() => {
+    if (control(db).paused)
+      return json({ error: "paused" }, 503, { "Retry-After": "60" });
+    const changes = db.run(
       hand
         ? "INSERT INTO handwriting (segment, slot, color, ink) VALUES (?, ?, ?, ?)"
         : slot < 96
           ? "INSERT INTO ribbons (segment, slot, color, message) VALUES (?, ?, ?, ?)"
           : "INSERT INTO extra (segment, slot, color, message) VALUES (?, ?, ?, ?)",
-    )
-    .bind(segment, slot, color, hand ? ink : message)
-    .run();
-  if (result.success === false) return unavailable();
-  if (result.meta?.changes === 0) return json({ error: "occupied" }, 409);
-  if (result.meta?.changes !== 1) return unavailable();
-  const ribbon = { segment, slot, color, message, ...(hand ? { ink } : {}) };
-  return json({ ribbon }, 201);
+      segment,
+      slot,
+      color,
+      hand ? ink : message,
+    );
+    if (changes === 0) return json({ error: "occupied" }, 409);
+    if (changes !== 1) throw Error("Unexpected reservation outcome");
+    if (flag)
+      db.run(
+        "INSERT INTO review_flags (segment,slot,code,created) VALUES(?,?,?,?)",
+        segment,
+        slot,
+        flag,
+        Date.now(),
+      );
+    const ribbon = { segment, slot, color, message, ...(hand ? { ink } : {}) };
+    return json({ ribbon, revision: control(db).revision }, 201);
+  });
+}
+
+export function isApi(path: string) {
+  return [
+    "/api/ribbons",
+    "/api/reports",
+    "/api/status",
+    "/api/appeals",
+    "/api/admin",
+  ].includes(path);
+}
+
+// Runs on the edge before contacting storage. Reading never initiates a
+// challenge. A shared network has independent read/write/report budgets.
+export async function admission(request: Request, env: Access) {
+  const url = new URL(request.url);
+  const origin = request.headers.get("Origin");
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (
+    (origin !== null && origin !== url.origin) ||
+    (site && site !== "same-origin" && site !== "none")
+  )
+    return json({ error: "forbidden" }, 403);
+  const ribbon = url.pathname === "/api/ribbons";
+  if (request.method !== "POST" && !(ribbon && request.method === "GET"))
+    return json({ error: "method_not_allowed" }, 405, {
+      Allow: ribbon ? "GET, POST" : "POST",
+    });
+  if (request.method === "POST" && url.search)
+    return json({ error: "invalid_request" }, 400);
+  const limiter = ribbon
+    ? request.method === "GET"
+      ? env.READ_LIMITER
+      : env.WRITE_LIMITER
+    : url.pathname === "/api/admin"
+      ? env.ADMIN_LIMITER
+      : env.REPORT_LIMITER;
+  if (limiter) {
+    const key = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (!(await limiter.limit({ key })).success) return tooMany();
+  }
+}
+
+export async function handleApi(
+  request: Request,
+  env: ApiBindings,
+  admitted = false,
+) {
+  const url = new URL(request.url);
+  const start = Date.now();
+  let result: Response;
+  try {
+    const denied = admitted ? undefined : await admission(request, env);
+    if (denied) result = denied;
+    else if (url.pathname === "/api/ribbons")
+      result =
+        request.method === "GET"
+          ? list(request, url.searchParams, env.DB)
+          : await write(request, env);
+    else result = await privateRequest(request, url.pathname, env);
+  } catch {
+    result = unavailable();
+  }
+  if (url.pathname === "/api/ribbons")
+    env.metrics?.record(request.method, result.status, Date.now() - start);
+  return result;
 }
 
 export default {
   async fetch(request: Request, env: ApiBindings): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname !== "/api/ribbons")
+    if (!isApi(new URL(request.url).pathname))
       return env.ASSETS?.fetch(request) ?? new Response(null, { status: 404 });
-    const origin = request.headers.get("Origin");
-    const site = request.headers.get("Sec-Fetch-Site");
-    if (
-      (origin !== null && origin !== url.origin) ||
-      (site && site !== "same-origin" && site !== "none")
-    ) {
-      return json({ error: "forbidden" }, 403);
-    }
-    try {
-      if (request.method === "GET") return await list(url.searchParams, env.DB);
-      if (request.method === "POST")
-        return await write(request, env.DB, env.WRITE_LIMITER);
-      return json({ error: "method_not_allowed" }, 405, { Allow: "GET, POST" });
-    } catch {
-      return unavailable();
-    }
+    return handleApi(request, env);
   },
 };
