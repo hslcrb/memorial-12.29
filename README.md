@@ -26,6 +26,8 @@
 
 **남긴 글과 손글씨는 공개되며 저장한 뒤 고치거나 지울 수 없습니다.** 한 줄에 80자까지 적거나 128획까지 그릴 수 있습니다. 이름이나 서명 등 개인 정보는 남기지 마세요. 빈 리본을 선택하면 글을 다시 읽어 본 뒤 공개하는 순서로 진행됩니다. 하늘색, 보라, 노랑, 초록, 주황 외에 원하는 색을 직접 선택할 수 있습니다.
 
+공개 글 아래의 **비공개 신고·권리 요청**에서 위치와 사유만 보낼 수 있습니다. 처리 결과와 이의 신청에는 접수번호가 필요합니다. 번호를 따로 보관한 뒤 이용 안내에서 확인하세요. [보호 절차와 관리 권한](docs/moderation.md)에서 담당자 설정과 처리 범위를 확인할 수 있습니다.
+
 ## 개발과 검증
 
 Node.js 24와 npm을 사용합니다. Next.js 16 App Router가 [해안](app/page.tsx)과 [개발기](app/development/page.tsx)를 정적 페이지로 내보냅니다. 화면 구성은 TSX로 작성했습니다. 브라우저에서 [해안 화면이 열리면](app/ShoreRuntime.tsx) [TypeScript로 작성한 3D 장면](src/main.ts)을 불러옵니다. 웹에서는 WebGL 2와 DecompressionStream이 필요합니다. 정적 웹 자산과 API를 함께 제공해야 글이 보존됩니다.
@@ -61,13 +63,14 @@ npm run preview
 
 [시간 구간 검사](scripts/swept.ts)는 리본 576장을 채운 길을 비바람 속에서 왕복합니다. 18·24·36Hz에서 각 정점이 두 자세 사이를 직선으로 이동할 때 서로 다른 매듭과 각 매듭의 양쪽 꼬리까지 비교합니다. [기본 모형 기록](docs/swept.json)과 [저사양 기록](docs/swept-low.json)의 실행 시간은 CPU 검사에 걸린 시간입니다. 원경과 한 꼬리가 스스로 접히는 구간, 자기 매듭에 닿는 부분은 제외합니다.
 
-[휴대전화 성능 측정](https://memorial1229.kr/development/phone/)은 현재 기기의 브라우저에서 독립된 시험용 해안을 그립니다. 측정 결과는 해당 화면에 표시되고 방문자 리본을 조회하거나 쓰지 않습니다. [Android USB 검사와 소프트웨어 모사의 구분](docs/phone.md)도 읽어 보세요. 같은 시야에서 저사양 조건의 도형 수를 비교하려면 `npm run check:budget -- --low`와 `npm run check:walk -- --low`를 실행합니다.
+[휴대전화 성능 측정](https://memorial1229.kr/development/phone/)은 현재 기기의 브라우저에서 독립된 시험용 해안을 그립니다. 별밤·밤눈·강풍과 폭우에서 가상 리본 576장이 걸린 구간을 자동으로 왕복합니다. 측정 결과를 JSON으로 직접 저장할 수 있습니다. 방문자 리본을 조회하거나 쓰지 않습니다. [렌더링 작업량과 품질 검증](docs/optimization.md)과 [소프트웨어 환경에서 측정한 세 길](docs/phone-three-software.json)을 함께 기록했습니다. [Android USB 검사와 소프트웨어 모사의 구분](docs/phone.md)도 읽어 보세요. 같은 시야에서 저사양 조건의 도형 수를 비교하려면 `npm run check:budget -- --low`와 `npm run check:walk -- --low`를 실행합니다.
 
 ## 원본과 배포
 
 - [해안 원본](art/coast.blend), [하늘·천·수면 원본](art/air.blend), [안내판 원본](art/marker.blend)을 Blender에서 열 수 있습니다. 웹용 모델을 포함하므로 개발 서버만 실행할 때는 Blender가 없어도 됩니다.
 - Blender 4.3.2, NumPy를 포함한 Blender Python, curl을 갖춘 환경에서 `npm run art`로 모델과 하늘을 다시 내보냅니다. 처음 실행하면 외부 CC0 자료를 받습니다. [해안 표면](art/coast.md), [하늘 현상](art/README.md), [안내판과 글꼴](art/marker.md)에 세부 조건이 있습니다.
 - [개발기 원문](docs/development.md)과 [자료 근거](docs/sources.md)는 빌드할 때 정적 문서가 됩니다. 첫 화면에는 문서 메뉴를 두지 않았습니다.
+- [운영 보고서](docs/operations-2026-12-29.md)의 후속 [점검 방법과 관측 결과](docs/operations-runbook.md)를 확인하세요. 등록 응답 유실과 비공개 처리는 `npm run check:protection`, 동시 등록과 집중 조회는 `npm run check:load`, 가상 백업 복원은 `npm run check:restore`로 검사합니다.
 - [배포 절차](docs/deployment.md)에는 운영 Worker와 새 인스턴스를 구분해 두었습니다. [저장 규칙](docs/storage.md)과 기존 매듭의 주소를 변경할 때에는 구간별 호환성을 먼저 확인합니다.
 
 ## 기여와 이용
