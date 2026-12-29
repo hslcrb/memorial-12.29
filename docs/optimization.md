@@ -94,3 +94,33 @@ node --import tsx --test test/pose-pages.test.ts test/hand-atlas.test.ts test/cl
 [경계 시험](../test/pose-bounds.test.ts)은 세 개의 버퍼를 돌려 쓰면서 15번에 걸쳐 데이터를 바꾼다. 각 시점의 일부 행을 의도적으로 건너뛴 뒤 다음 시점에 다시 검사한다. 두 자세를 함께 쓰는 경우와 한 자세만 쓰는 경우를 같은 행에서 차례로 검사하고 각 좌표의 최솟값과 최댓값을 모든 단면을 훑어 얻은 상자와 대조한다. 같은 행을 다시 요청할 때와 새 시점에 버퍼를 재사용할 때에는 배열의 읽기 횟수도 구분한다.
 
 `node --import tsx --test test/pose-bounds.test.ts test/pose-pages.test.ts`로 두 시험을 실행할 수 있다. `npm run check:cloth`에서 얻은 세 줄의 JSON은 위 v1.8.0의 세 날씨별 기록과 바이트 단위로 일치했다. 여기에는 화면과 그림자의 삼각형 수, 필적을 찍은 횟수, 자세와 필적의 전송 요청량이 포함된다. 같은 삼각형 수만으로 개별 좌표가 맞는지 판단할 수 없어서 각 단면과 경계 비교도 함께 둔다.
+
+## v1.9.0에서 한 장씩 비교하기
+
+Node 24와 Chromium, `npm ci`로 설치한 같은 의존성을 쓴다. 컴퓨터 부하가 결과에 영향을 준다. 빌드와 다른 브라우저 시험은 먼저 끝내고 두 버전을 한 번에 하나씩 실행한다. 이전 소스는 별도 디렉터리에서 읽으므로 현재 작업 트리를 전환하지 않는다. v1.8.1과 v1.9.0의 공통 GLB, 글꼴, 하늘 이미지와 같은 버전의 Three를 쓴다는 전제가 있다.
+
+```sh
+npm run build
+mkdir -p .cache/previous/scripts
+git archive v1.8.1 src | tar -xC .cache/previous
+cp scripts/raster-scene.ts .cache/previous/scripts/
+export PASSES='all|shadow|scissor|none|Ground,Rocks|Sky,Ocean|ribbons|precip|Grass,Reeds|Wire,Frame'
+export RUNS=5 MODES=6,7,5,1 LAYERS=1
+RASTER_ENTRY=.cache/previous/scripts/raster-scene.ts CAPTURE=.cache/previous-frames npm run check:raster
+CAPTURE=.cache/current-frames npm run check:raster
+node scripts/raster-diff.ts .cache/previous-frames .cache/current-frames
+```
+
+[실행 도구](../scripts/raster.ts)는 장면 모듈을 esbuild로 시험할 때만 묶는다. 서비스 페이지에 스크립트를 넣거나 공개 추모 글을 요청하지 않는다. `timings.json`의 시간은 ms 단위다. `round`는 0부터 시작하며 짝수일 때 지정한 순서, 홀수일 때 역순으로 그린다. `submit`은 그리기 명령을 보낸 시간이고 `ms`는 시작부터 전체 색상 버퍼를 동기식으로 읽는 데 걸린 시간이다. 둘을 합하지 않는다. 처음 그릴 때 걸린 시간은 로그의 `first draw`에서 별도로 읽는다. `cpuMs`에는 시험용 동기 계산과 최초 배치, 글씨 생성도 섞여 있다.
+
+`VIEW`는 밀집 지점에서의 가로 이동량(m), 시선의 상하와 좌우 회전(라디안)을 쉼표로 구분해 받는다. 기본값은 `0,-.225,-.79`다. 다른 위치에서 비용을 보고 싶으면 예를 들어 `VIEW='-7.29,-.225,-.79'`를 쓸 수 있다. [픽셀 비교](../scripts/raster-diff.ts)는 기본 시점의 기울기에 맞춰 하늘의 비교 범위를 정한다. 기울기를 바꾸면 수평선도 다시 계산해야 한다. 합성 화면은 모든 픽셀을 비교한다.
+
+그리기와 읽기의 비용을 재는 동안은 시계가 멈춘다. 움직이는 장면은 `CAPTURE=.cache/walk npm run check:trial -- --repeat`로 따로 측정한다. 이때는 실제 워커와 적응식 화면 크기가 돌아가며 그림을 읽어 오지 않는다. [그리기 원자료](raster-software.json)와 [보행 측정 안내](phone.md)를 함께 본다.
+
+### 반사광을 다시 만들 때
+
+1. `public/evening.jpg`, `air.glb` 또는 Three의 반사광 생성을 바꿨다면 `npm run build`로 먼저 최신 그림을 준비한다.
+2. `npm run bake:light`로 [노을의 방사휘도](../scripts/bake-light.ts)를 읽는다. 브라우저에서 WebGL 2와 부동소수점 렌더 대상이 필요하다. 생성 대상은 `public/shore-light.bin`이다. 이 단계는 화면을 여는 사람에게 실행되지 않는다.
+3. 출력한 계수 아홉 줄을 [흙과 식물의 셰이더](../src/marsh.ts)와 대조한다. 마지막 줄은 부호를 살펴본다. 64 × 64개 방향에서 잰 선형 색상 성분의 최대 오차가 0.007을 넘으면 생성 도구가 멈춘다. 이 검사는 가장 흐린 단계에서만 하는 검사다.
+4. 새 재질이 이전보다 매끈하면 가장 날카로운 반사 단계가 필요해질 수 있다. r188 기준으로 `5r(2−r)`의 최솟값이 1 이상인지, 변경한 Three가 여전히 같은 방식으로 단계를 고르는지 확인한다. 현재는 거칠기 채널 최솟값 199/255와 비에 따른 보정 0.27이 하한 계산의 근거다. 새 재질이 이 범위를 벗어나면 사용 단계도 다시 정한다.
+5. `npm run build`를 다시 실행하고 위의 비교에서 하늘, 리본과 합성 화면을 모두 확인한다. 파일을 전송하지 못한 경우와 중간에 끊긴 경우는 `node --import tsx --test test/shore-light.test.ts`로 검사한다.

@@ -56,10 +56,13 @@ npm run check:walk
 npm run check:storm
 npm run check:swept -- --all
 npm run check:trial
+npm run check:raster
 npm run preview
 ```
 
 브라우저 시험에는 Chromium이 필요합니다. 설치된 경로는 환경 변수 `CHROMIUM`으로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 설치합니다. 시험은 임시 서버와 메모리 DB를 열고 종료합니다. `CAPTURE=.cache/check npm run check:browser`로 장면과 조작 화면을 남길 수 있습니다.
+
+[한 장씩 비교하는 방법](docs/optimization.md#v190에서-한-장씩-비교하기)은 소프트웨어 렌더링에서 지형, 하늘과 바다, 리본, 눈비를 나눠 시간을 재고 이전 버전과 픽셀을 비교합니다. [그리기 400회 원자료](docs/raster-software.json)를 함께 공개합니다. 움직이는 화면의 측정은 아래 보행 시험에서 따로 진행합니다.
 
 [시간 구간 검사](scripts/swept.ts)는 리본 576장을 채운 길을 비바람 속에서 왕복합니다. 18·24·36Hz에서 각 정점이 두 자세 사이를 직선으로 이동할 때 서로 다른 매듭과 각 매듭의 양쪽 꼬리까지 비교합니다. [기본 모형 기록](docs/swept.json)과 [저사양 기록](docs/swept-low.json)의 실행 시간은 CPU 검사에 걸린 시간입니다. 원경과 한 꼬리가 스스로 접히는 구간, 자기 매듭에 닿는 부분은 제외합니다.
 
