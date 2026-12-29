@@ -42,6 +42,7 @@ npm run typecheck
 npm test
 npm run build
 npm run check:browser
+npm run check:notice
 npm run check:shared
 npm run check:pen
 npm run check:marker
