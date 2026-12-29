@@ -63,7 +63,7 @@ npm run preview
 
 [시간 구간 검사](scripts/swept.ts)는 리본 576장을 채운 길을 비바람 속에서 왕복합니다. 18·24·36Hz에서 각 정점이 두 자세 사이를 직선으로 이동할 때 서로 다른 매듭과 각 매듭의 양쪽 꼬리까지 비교합니다. [기본 모형 기록](docs/swept.json)과 [저사양 기록](docs/swept-low.json)의 실행 시간은 CPU 검사에 걸린 시간입니다. 원경과 한 꼬리가 스스로 접히는 구간, 자기 매듭에 닿는 부분은 제외합니다.
 
-[휴대전화 성능 측정](https://memorial1229.kr/development/phone/)은 현재 기기의 브라우저에서 독립된 시험용 해안을 그립니다. 별밤·밤눈·강풍과 폭우에서 가상 리본 576장이 걸린 구간을 자동으로 왕복합니다. 측정 결과를 JSON으로 직접 저장할 수 있습니다. 방문자 리본을 조회하거나 쓰지 않습니다. [렌더링 작업량과 품질 검증](docs/optimization.md)과 [소프트웨어 환경에서 측정한 세 길](docs/phone-three-software.json)을 함께 기록했습니다. [Android USB 검사와 소프트웨어 모사의 구분](docs/phone.md)도 읽어 보세요. 같은 시야에서 저사양 조건의 도형 수를 비교하려면 `npm run check:budget -- --low`와 `npm run check:walk -- --low`를 실행합니다.
+[휴대전화 성능 측정](https://memorial1229.kr/development/phone/)은 현재 기기의 브라우저에서 독립된 시험용 해안을 그립니다. 별밤·밤눈·강풍과 폭우에서 가상 리본 576장이 걸린 구간을 자동으로 왕복합니다. ‘3회 연속 걷기’를 선택하면 같은 장면에서 9번 왕복한 뒤 날씨별로 첫 회부터 마지막 회까지 비교할 수 있습니다. 측정 결과를 JSON으로 직접 저장할 수 있습니다. 방문자 리본을 조회하거나 쓰지 않습니다. [렌더링 작업량과 품질 검증](docs/optimization.md)과 [소프트웨어 환경에서 측정한 세 길](docs/phone-three-software.json)을 함께 기록했습니다. [Android USB 검사와 소프트웨어 모사의 구분](docs/phone.md)도 읽어 보세요. 같은 시야에서 저사양 조건의 도형 수를 비교하려면 `npm run check:budget -- --low`와 `npm run check:walk -- --low`를 실행합니다.
 
 ## 원본과 배포
 

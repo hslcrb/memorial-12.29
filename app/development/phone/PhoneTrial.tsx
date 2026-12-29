@@ -14,43 +14,73 @@ type Screen =
   | { kind: "done"; reports: PhoneReport[] };
 
 function Results({ reports }: { reports: PhoneReport[] }) {
+  const repeated = reports.length > trialModes.length;
+  // Keep the original walking order in the download. Group only the
+  // displayed rows so the same weather can be compared without scrolling.
+  const runs = reports.map((r, index) => ({
+    ...r,
+    weather: trialNames[r.mode],
+    ...(repeated ? { round: Math.floor(index / trialModes.length) + 1 } : {}),
+  }));
+  const groups = repeated
+    ? trialModes.map((mode) => runs.filter((r) => r.mode === mode))
+    : [runs];
   const file = JSON.stringify(
     {
-      format: "memorial-1229/phone-2",
+      ...(repeated
+        ? { format: "memorial-1229/phone-3", rounds: 3 }
+        : { format: "memorial-1229/phone-2" }),
       measurement: "browser render submissions",
-      runs: reports.map((r) => ({ ...r, weather: trialNames[r.mode] })),
+      runs,
     },
     null,
     2,
   );
   return (
     <>
+      {repeated && (
+        <p>
+          같은 날씨에서 처음과 마지막에 걸었을 때의 평균 FPS와 프레임 간격을
+          비교해 보세요. 회차별 해상도와 화질 단계는 상세 기록에서 볼 수
+          있습니다.
+        </p>
+      )}
       <table className="phone-overview">
         <thead>
           <tr>
             <th scope="col">날씨</th>
+            {repeated && <th scope="col">회차</th>}
             <th scope="col">평균 FPS</th>
             <th scope="col">95백분위</th>
           </tr>
         </thead>
-        <tbody>
-          {reports.map((r) => (
-            <tr key={r.mode}>
-              <th scope="row">{trialNames[r.mode]}</th>
-              <td>{r.fps.toFixed(1)}</td>
-              <td>{r.p95.toFixed(1)} ms</td>
-            </tr>
-          ))}
-        </tbody>
+        {groups.map((group) => (
+          <tbody key={group[0].mode}>
+            {group.map((r, i) => (
+              <tr key={r.mode + "-" + r.round}>
+                {repeated && i === 0 && (
+                  <th scope="rowgroup" rowSpan={group.length}>
+                    {r.weather}
+                  </th>
+                )}
+                <th scope="row">{repeated ? r.round + "회" : r.weather}</th>
+                <td>{r.fps.toFixed(1)}</td>
+                <td>{r.p95.toFixed(1)} ms</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
       </table>
       <p className="phone-note">
         FPS는 브라우저가 초당 그리기를 요청한 횟수입니다. 간격이 짧고 일정할수록
         부드럽습니다. 95백분위는 간격을 짧은 순서로 놓았을 때 95% 지점의
         값입니다.
       </p>
-      {reports.map((r) => (
-        <details key={r.mode}>
-          <summary>{trialNames[r.mode]} 상세 기록</summary>
+      {groups.flat().map((r) => (
+        <details key={r.mode + "-" + r.round}>
+          <summary>
+            {r.weather} {repeated && r.round + "회차 "}상세 기록
+          </summary>
           <dl>
             <div>
               <dt>왕복 시간</dt>
@@ -133,6 +163,7 @@ export default function PhoneTrial() {
   // An exported Next page can paint before the button has an event handler.
   const [interactive, setInteractive] = useState(false);
   useEffect(() => setInteractive(true), []);
+  const [repeat, setRepeat] = useState(false);
   const [screen, setScreen] = useState<Screen>({ kind: "ready" });
   const heading = useRef<HTMLHeadingElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
@@ -177,10 +208,13 @@ export default function PhoneTrial() {
         if (!signal.aborted)
           return start(signal, {
             allWeather: true,
-            phase: (mode, running) => {
+            rounds: repeat ? 3 : 1,
+            phase: (mode, running, round) => {
               if (!signal.aborted && stage.current)
                 stage.current.textContent = [
-                  trialModes.indexOf(mode) + 1 + " / " + trialModes.length,
+                  repeat
+                    ? round + " / 3회"
+                    : trialModes.indexOf(mode) + 1 + " / " + trialModes.length,
                   trialNames[mode],
                   running ? "걷는 중" : "준비 중",
                 ].join(" · ");
@@ -195,7 +229,7 @@ export default function PhoneTrial() {
         ),
       );
     return () => lifetime.abort();
-  }, [screen]);
+  }, [screen, repeat]);
 
   if (screen.kind === "running")
     return (
@@ -235,16 +269,33 @@ export default function PhoneTrial() {
           <>
             <p>
               별이 뜬 밤, 눈 내리는 밤, 강풍과 폭우 속에서 리본 576장이 걸린
-              철망 앞을 한 번씩 왕복합니다.
+              철망 앞을 차례로 왕복합니다.
             </p>
             <p>
-              시작하면 화면이 자동으로 움직입니다. 한 장면에 18초 이상, 모두 약
-              1분이 걸립니다. 기기에 따라 더 오래 걸릴 수 있습니다.
+              시작하면 화면이 자동으로 움직입니다. 한 장면에 18초 이상, 세
+              날씨를 한 번씩 걸으면 약 1분이 걸립니다. 기기에 따라 더 오래 걸릴
+              수 있습니다.
             </p>
             <p>
               화면을 켜고 이 탭을 유지해 주세요. 언제든지 측정을 중단할 수
               있습니다.
             </p>
+            <div className="phone-repeat">
+              <label>
+                <input
+                  type="checkbox"
+                  id="repeat-walk"
+                  aria-describedby="repeat-info"
+                  disabled={!interactive}
+                  checked={repeat}
+                  onChange={(event) => setRepeat(event.currentTarget.checked)}
+                />
+                3회 연속 걷기
+              </label>
+              <p id="repeat-info" className="phone-note">
+                세 날씨를 세 번 반복해 총 9번 왕복합니다. 약 3분 이상 걸립니다.
+              </p>
+            </div>
             <noscript>
               측정하려면 브라우저에서 자바스크립트를 켜 주세요.
             </noscript>

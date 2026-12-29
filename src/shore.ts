@@ -1,4 +1,5 @@
 import * as T from "three";
+import { poseBounds } from "./pose-bounds.ts";
 import type { Anchor } from "./slots.ts";
 import type { Pattern, Tie } from "./cloth.ts";
 import type { ShoreUniforms } from "./weather.ts";
@@ -210,6 +211,7 @@ export function makeShore(
     entry?: Ribbon;
     // 0 outside, 1 on camera, 2 shadow caster only.
     pass: number;
+    occupied: boolean;
     cut: number;
     tile: number;
   }
@@ -246,30 +248,16 @@ export function makeShore(
     return radius;
   });
   const supports = Array.from({ length: CAPACITY * 3 }, () => new T.Box3());
-  function measure({ tie, tile }: Strand) {
+  const endpoints = compact ? poseBounds() : null;
+  function measure({ tie, tile, cut }: Strand) {
     const { root, row, a } = tie;
-    const start = tile * ROWS * 8;
-    let xl = 0,
-      yl = 0,
-      zl = 0,
-      xh = 0,
-      yh = 0,
-      zh = 0;
-    // Enclose both endpoints, including the dark side of the shadow.
-    // The vertex shader can only place an intervening vertex inside this box.
-    for (let k = start + 8; k < start + ROWS * 8; k += 8) {
-      xl = Math.min(xl, data[k], prior[k]);
-      xh = Math.max(xh, data[k], prior[k]);
-      yl = Math.min(yl, data[k + 1], prior[k + 1]);
-      yh = Math.max(yh, data[k + 1], prior[k + 1]);
-      zl = Math.min(zl, data[k + 2], prior[k + 2]);
-      zh = Math.max(zh, data[k + 2], prior[k + 2]);
-    }
     const box = supports[row];
+    // A linearly mixed vertex stays inside the union of the two endpoints.
+    endpoints!.measure(tile, data, prior, box);
     const x = root.x + a.segment * 6;
-    box.min.set(x + xl, root.y + yl, root.z + zl);
-    box.max.set(x + xh, root.y + yh, root.z + zh);
-    box.expandByScalar(radii[styleOf(a)] * tie.width + 0.018);
+    box.min.set(x + box.min.x, root.y + box.min.y, root.z + box.min.z);
+    box.max.set(x + box.max.x, root.y + box.max.y, root.z + box.max.z);
+    box.expandByScalar(radii[cut] * tie.width + 0.018);
   }
 
   function upload(span: Span, clip: boolean, moved: boolean, sun: number) {
@@ -277,8 +265,7 @@ export function makeShore(
     const { bundles, strands } = span;
     let dirty = span.dirty ? 0xffff : 0;
     for (const strand of strands) {
-      const { tie } = strand;
-      const occupied = visible.has(tie.a);
+      const { tie, occupied } = strand;
       if (clip && occupied && (span.dirty || moved)) measure(strand);
       const box = supports[tie.row];
       const pass = !occupied
@@ -345,6 +332,7 @@ export function makeShore(
       populate();
     }
     const moved = data !== physics.current.value.image.data;
+    if (moved) endpoints?.advance();
     data = physics.current.value.image.data;
     blend = physics.fraction.value;
     prior = blend < 1 ? physics.prior.value.image.data : data;
@@ -480,8 +468,10 @@ export function makeShore(
           if (entry?.color === SKY) strand.color.multiply(tint(a, true));
           changed = true;
         }
-        if (!near || !visible.has(a)) continue;
-        active.push(strand);
+        // Use the solver layout that is actually on screen, even while the
+        // next arrangement is in flight. This changes only in populate().
+        strand.occupied = near && visible.has(a);
+        if (strand.occupied) active.push(strand);
       }
       if (!near && changed) distantStrands(span);
       span.near = near;
@@ -529,6 +519,7 @@ export function makeShore(
           tie: makeTie(a, patterns),
           label: key(a),
           pass: 0,
+          occupied: false,
           cut: styleOf(a),
           tile: 0,
           color: tint(a, false),

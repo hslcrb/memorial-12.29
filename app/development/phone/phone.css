@@ -53,6 +53,31 @@ main.phone-page {
   font-size: 0.89rem;
   color: #50616a;
 }
+.phone-repeat {
+  padding: 0.4rem 0 0.9rem;
+  border-block: 1px solid #d6dcd9;
+}
+.phone-repeat label {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  min-height: 2.75rem;
+  color: #205872;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.phone-repeat input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  flex: none;
+  accent-color: #23566d;
+  cursor: pointer;
+}
+.phone-repeat .phone-note {
+  margin: 0 0 0 1.9rem;
+}
 
 .phone-stage {
   position: fixed;
@@ -67,6 +92,7 @@ main.phone-page {
   color: #fff;
   padding: 0.55rem 0.92rem;
   font-size: 0.88rem;
+  text-wrap: balance;
   pointer-events: none;
 }
 .phone-overview {
@@ -81,6 +107,16 @@ main.phone-page {
 }
 .phone-overview th:first-child {
   text-align: left;
+}
+.phone-overview th[scope="rowgroup"] {
+  width: 30%;
+  vertical-align: top;
+  padding-right: 0.45rem;
+}
+.phone-overview tbody:has([scope="rowgroup"]) th[scope="row"] {
+  color: #486370;
+  font-weight: 500;
+  text-align: right;
 }
 .phone-overview thead th {
   font-size: 0.86rem;
@@ -147,7 +183,7 @@ main.phone-page {
   color: #375968;
   text-underline-offset: 0.3em;
 }
-.phone-page :is(a, button, summary):focus-visible {
+.phone-page :is(a, button, summary, input):focus-visible {
   outline: 2px solid #185e7a;
   outline-offset: 3px;
 }
