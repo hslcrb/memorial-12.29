@@ -38,9 +38,15 @@ export function restoreLight(words: Uint16Array) {
   tex.needsUpdate = true;
   return tex;
 }
-export async function bakedLight() {
+// Even if an edge accepts a request but stalls mid-body, the scene
+// must still be able to generate the original environment on its own.
+export async function bakedLight(request = fetch, timeout = 4000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const response = await fetch("/shore-light.bin");
+    const response = await request("/shore-light.bin", {
+      signal: controller.signal,
+    });
     if (!response.ok || !response.body) return;
     const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
     return restoreLight(
@@ -49,5 +55,7 @@ export async function bakedLight() {
   } catch {
     // Cached clients and unsupported decoders can still generate the map.
     return;
+  } finally {
+    clearTimeout(timer);
   }
 }

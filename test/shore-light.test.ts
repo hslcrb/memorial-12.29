@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { HalfFloatType, RGBAFormat, type CompressedTextureMipmap } from "three";
-import { restoreLight } from "../src/shore-light.ts";
+import { bakedLight, restoreLight } from "../src/shore-light.ts";
 
 test("compact PMREM preserves half values, all six directions and roughness to mip mapping", () => {
   const data = gunzipSync(readFileSync("public/shore-light.bin"));
@@ -45,4 +45,35 @@ test("compact PMREM preserves half values, all six directions and roughness to m
   assert.ok(5 * roughness * (2 - roughness) > 1);
   assert.throws(() => restoreLight(input.subarray(1)), /Incomplete/);
   tex.dispose();
+});
+
+test("a slow, missing or invalid optional lighting file releases the startup path", async () => {
+  let aborted = false;
+  const pending: typeof fetch = async (_url, init) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          init!.signal!.addEventListener("abort", () => {
+            aborted = true;
+            c.error(new Error("aborted"));
+          });
+        },
+      }),
+    );
+  assert.equal(await bakedLight(pending, 10), undefined);
+  assert.equal(aborted, true);
+  assert.equal(
+    await bakedLight(async () => new Response(null, { status: 404 })),
+    undefined,
+  );
+  assert.equal(
+    await bakedLight(async () => new Response("corrupt")),
+    undefined,
+  );
+  const light = await bakedLight(
+    async () =>
+      new Response(new Uint8Array(readFileSync("public/shore-light.bin"))),
+  );
+  assert.ok(light?.isPMREMTexture);
+  light.dispose();
 });
