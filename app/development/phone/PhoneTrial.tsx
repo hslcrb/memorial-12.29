@@ -75,6 +75,9 @@ function Results({ report: r }: { report: PhoneReport }) {
 }
 
 export default function PhoneTrial() {
+  // An exported Next page can paint before the button has an event handler.
+  const [interactive, setInteractive] = useState(false);
+  useEffect(() => setInteractive(true), []);
   const [screen, setScreen] = useState<Screen>({ kind: "ready" });
   const heading = useRef<HTMLHeadingElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
@@ -178,6 +181,7 @@ export default function PhoneTrial() {
         </p>
         <button
           className="phone-start"
+          disabled={!interactive}
           onClick={() =>
             ready ? setScreen({ kind: "running" }) : location.reload()
           }

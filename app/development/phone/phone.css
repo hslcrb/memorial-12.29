@@ -99,6 +99,10 @@ main.phone-page {
   background: #23566d;
   border-radius: 2rem;
 }
+.phone-page .phone-start:disabled {
+  background: #596f79;
+  cursor: wait;
+}
 .phone-page nav {
   display: flex;
   justify-content: center;
