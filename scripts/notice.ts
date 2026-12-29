@@ -90,9 +90,11 @@ try {
   if (shots) await p.screenshot({ path: shots + "/notice.png" });
   async function openRepo(touch: boolean) {
     const tab = context.waitForEvent("page");
-    if (touch) await link.tap();
+    if (touch) await mark.tap();
     else {
-      await link.focus();
+      await p.getByRole("link", { name: "이름과 리본의 기록" }).focus();
+      await p.keyboard.press("Tab");
+      assert.ok(await link.evaluate((n) => n === document.activeElement));
       await p.keyboard.press("Enter");
     }
     const target = await tab;
