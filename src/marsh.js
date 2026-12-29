@@ -1,5 +1,5 @@
 import * as T from "three";
-import { markerClearing } from "./coast-lod.js";
+import { markerClearing, coastLevels } from "./coast-lod.js";
 
 // Evaluate one continuous field for soil, shale and rooted plants. Displacing
 // the edges by tile index would open a crack at each six-metre boundary.
@@ -104,6 +104,7 @@ function adapt(material, name, u, depth = false) {
 
 export function prepareMarsh(coast, u) {
   const depths = new Map();
+  const levels = new Map();
   const clearing = new Map();
   for (const { name, material, geometry } of coast.children) {
     for (const map of [
@@ -113,13 +114,15 @@ export function prepareMarsh(coast, u) {
     ]) {
       if (map) map.anisotropy = name === "Reeds" ? 2 : 8;
     }
+    if (name === "Wire") levels.set(name, coastLevels(name, geometry));
     if (!["Reeds", "Grass", "Rocks", "Ground"].includes(name)) continue;
     adapt(material, name, u);
     // Include the full range of wind and contour displacement when culling.
     geometry.computeBoundingSphere();
     geometry.boundingSphere.radius += 1.5;
+    if (name !== "Rocks") levels.set(name, coastLevels(name, geometry));
     if (name === "Reeds" || name === "Grass")
-      clearing.set(name, markerClearing(geometry));
+      clearing.set(name, coastLevels(name, markerClearing(geometry)));
     if (name !== "Ground") {
       const depth = new T.MeshDepthMaterial({
         depthPacking: T.RGBADepthPacking,
@@ -128,11 +131,22 @@ export function prepareMarsh(coast, u) {
       depths.set(name, adapt(depth, name, u, true));
     }
   }
-  return (group) => {
+  function dress(group) {
     for (const m of group.children) {
-      if (group.position.x === 0 && clearing.has(m.name))
-        m.geometry = clearing.get(m.name);
       if (depths.has(m.name)) m.customDepthMaterial = depths.get(m.name);
     }
+    dress.lod(group, 0, 0);
+  }
+  dress.lod = (group, range, level) => {
+    // A visitor can stand on the border between two spans. Keep both
+    // neighbours at full detail to avoid changing the cloth's contact mesh.
+    const detail =
+      range <= 1 ? 0 : range >= (level === 0 ? 5 : level === 1 ? 4 : 3) ? 2 : 1;
+    for (const m of group.children) {
+      const variants =
+        (group.position.x === 0 && clearing.get(m.name)) || levels.get(m.name);
+      if (variants) m.geometry = variants[detail];
+    }
   };
+  return dress;
 }

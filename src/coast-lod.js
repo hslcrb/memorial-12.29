@@ -46,3 +46,92 @@ export function markerClearing(source) {
   }
   return subset(source, keep);
 }
+
+// Blender's sheet() exports each blade or branch as one connected strip.
+// Cull whole strips, keeping the two crossed stem faces and matching the
+// retained branches across all budgets, including at the marker clearing.
+function foliage(source, reeds, far) {
+  const { _shoot: phase } = source.attributes;
+  const index = source.index.array;
+  const keep = [];
+  const density = reeds ? (far ? 0.32 : 0.69) : far ? 0.24 : 0.56;
+  for (let first = 0; first < index.length;) {
+    let end = first + 3;
+    while (
+      end < index.length &&
+      (index[end] === index[end - 1] || index[end] === index[end - 2])
+    )
+      end += 3;
+    const faces = (end - first) / 3;
+    const stem = reeds && (faces === 8 || faces === 4);
+    const blade = index[first];
+    // A golden-ratio step samples blades within each tuft. Litter (phase 0)
+    // is smaller than a pixel by the time this mesh becomes visible.
+    if (
+      stem ||
+      (phase.getX(blade) !== 0 && (blade * 0.61803398875) % 1 < density)
+    )
+      for (let i = first; i < end; i++) keep.push(index[i]);
+    first = end;
+  }
+  return subset(source, keep);
+}
+
+// A distant wire needs the same diamonds but no longer resolves the four
+// faces of its drawn zinc cross-section or the short knuckle between rings.
+function weave(source) {
+  const p = source.attributes.position;
+  const strands = 92,
+    rows = 17,
+    ringPair = 8;
+  if (p.count !== strands * rows * ringPair) return source;
+  const keep = [];
+  for (let start = 0; start < p.count; start += rows * ringPair) {
+    let a, b;
+    for (let row = 0; row < rows; row++) {
+      const ring = start + row * ringPair;
+      let left = ring,
+        right = ring;
+      for (let k = ring + 1; k < ring + 4; k++) {
+        if (p.getX(k) < p.getX(left)) left = k;
+        if (p.getX(k) > p.getX(right)) right = k;
+      }
+      if (row) keep.push(a, b, left, b, right, left);
+      a = left;
+      b = right;
+    }
+  }
+  return subset(source, keep);
+}
+
+// Keep every row from the submerged cliff to the dune. Adjacent tiles at
+// different resolutions still share every vertex on their common edge.
+function ground(source, step) {
+  const p = source.attributes.position,
+    stride = 63;
+  if (p.count !== stride * 49 || p.getX(0) !== -3 || p.getX(stride - 1) !== 3)
+    return source;
+  const keep = [];
+  for (let row = stride; row < p.count; row += stride) {
+    for (let x = 0; x < stride - 1; x += step) {
+      const a = row + x,
+        b = row + Math.min(stride - 1, x + step);
+      keep.push(a - stride, a, b, a - stride, b, b - stride);
+    }
+  }
+  return subset(source, keep);
+}
+
+export function coastLevels(name, source) {
+  if (name === "Grass" || name === "Reeds")
+    return [
+      source,
+      foliage(source, name === "Reeds", false),
+      foliage(source, name === "Reeds", true),
+    ];
+  if (name === "Wire") {
+    const strip = weave(source);
+    return [source, strip, strip];
+  }
+  if (name === "Ground") return [source, ground(source, 2), ground(source, 4)];
+}
