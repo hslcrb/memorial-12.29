@@ -122,3 +122,158 @@ function render(ctx, paths, neat, x, y, width, height, color) {
 export function drawInk(ctx, ink, x, y, width, height, color) {
   render(ctx, decodeInk(ink), ink?.[0] === "1", x, y, width, height, color);
 }
+
+// Only paper coordinates leave this control. The browser retains drafts until
+// the sheet closes. Pointer IDs, timing, tilt and pressure are never serialized.
+export function makePad(report) {
+  const el = (id) => document.getElementById(id);
+  const paper = el("paper"),
+    pad = el("pen-pad"),
+    neat = el("neat");
+  const ctx = paper.getContext("2d");
+  let lines = [],
+    past = [],
+    future = [],
+    pointer = null,
+    frame = 0;
+  const dark = "#183448";
+  function controls() {
+    el("undo").disabled = !past.length || pointer !== null;
+    el("redo").disabled = !future.length || pointer !== null;
+    el("restart").disabled = !lines.length || pointer !== null;
+    el("paper-hint").hidden = !!lines.length;
+    el("pen-count").textContent =
+      lines.length >= 96 ? lines.length + " / 128획" : "";
+  }
+  function draw() {
+    frame = 0;
+    ctx.clearRect(0, 0, paper.width, paper.height);
+    render(ctx, lines, neat.checked, 0, 0, paper.width, paper.height, dark);
+  }
+  function update() {
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  function history(from, to) {
+    if (!from.length || pointer !== null) return;
+    to.push(lines);
+    lines = from.pop();
+    report("");
+    controls();
+    update();
+  }
+  function remember() {
+    past.push(lines);
+    if (past.length > maxStrokes) past.shift();
+    future = [];
+  }
+  el("undo").onclick = () => history(past, future);
+  el("redo").onclick = () => history(future, past);
+  el("restart").onclick = () => {
+    if (pointer !== null) return;
+    remember();
+    lines = [];
+    report("");
+    controls();
+    update();
+  };
+  pad.onkeydown = (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      el(e.shiftKey ? "redo" : "undo").click();
+    }
+  };
+  neat.onchange = update;
+
+  // A two-part enlarged view uses the same full-width drawing surface. Scale
+  // its client rectangle instead of changing any saved coordinates.
+  function view(side) {
+    if (pointer !== null) return;
+    pad.dataset.view = side;
+    el("pan").hidden = side === "all";
+    el("zoom-label").textContent = side === "all" ? "크게 쓰기" : "전체 보기";
+    for (const id of ["left", "right"])
+      el(id).setAttribute("aria-pressed", String(id === side));
+  }
+  el("zoom").onclick = () => view(pad.dataset.view === "all" ? "left" : "all");
+  for (const id of ["left", "right"]) el(id).onclick = () => view(id);
+
+  function add(e, rect) {
+    const clamp = (p, max) =>
+      Math.min(max - 5, Math.max(5, Math.round(p * max)));
+    let dx = (e.clientX - rect.left) / rect.width;
+    // Captured movements past a zoomed edge stay on the visible half.
+    if (pad.dataset.view === "left") dx = Math.min(dx, 0.495);
+    if (pad.dataset.view === "right") dx = Math.max(dx, 0.505);
+    const x = clamp(dx, 1023);
+    const y = clamp((e.clientY - rect.top) / rect.height, 255);
+    const line = lines.at(-1),
+      prev = line.at(-1);
+    if (prev && x === prev[0] && y === prev[1]) return;
+    line.push([x, y]);
+    // Bound memory even for continuous scribbling with no pointerup.
+    if (line.length > 3000) {
+      let limited = line;
+      for (let tolerance = 1; limited.length > 1800; tolerance *= 2) {
+        limited = reduceTrace(limited, tolerance);
+      }
+      lines[lines.length - 1] = limited;
+    }
+  }
+  paper.onpointerdown = (e) => {
+    if (pointer !== null || !e.isPrimary || e.button !== 0) return;
+    if (lines.length >= maxStrokes) {
+      report(
+        "한 리본에는 128획까지 쓸 수 있습니다. 획을 되돌리거나 다시 써 주세요.",
+      );
+      return;
+    }
+    e.preventDefault();
+    paper.focus({ preventScroll: true });
+    paper.setPointerCapture(e.pointerId);
+    pointer = e.pointerId;
+    remember();
+    lines = [...lines, []];
+    report("");
+    add(e, paper.getBoundingClientRect());
+    controls();
+    update();
+  };
+  paper.onpointermove = (e) => {
+    if (e.pointerId !== pointer) return;
+    const rect = paper.getBoundingClientRect();
+    for (const p of e.getCoalescedEvents?.() || []) add(p, rect);
+    add(e, rect);
+    update();
+  };
+  function finish(e) {
+    if (e.pointerId !== pointer) return;
+    if (e.type === "pointerup") add(e, paper.getBoundingClientRect());
+    pointer = null;
+    // Quantize the actual paths before preview, so re-opening cannot change
+    // the mark that was confirmed. A checkbox change never redraws the source.
+    if (lines.reduce((n, s) => n + s.length, 0) > maxPoints)
+      lines = decodeInk(encodeInk(lines, neat.checked));
+    controls();
+    update();
+  }
+  paper.onpointerup =
+    paper.onpointercancel =
+    paper.onlostpointercapture =
+      finish;
+  paper.oncontextmenu = (e) => e.preventDefault();
+  function reset() {
+    pointer = null;
+    lines = [];
+    future = [];
+    past = [];
+    neat.checked = true;
+    view("all");
+    controls();
+    update();
+  }
+  reset();
+  return {
+    reset,
+    ink: () => (pointer === null ? encodeInk(lines, neat.checked) : ""),
+  };
+}

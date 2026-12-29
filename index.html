@@ -80,15 +80,107 @@
           <div id="choices"></div>
           <small id="colorName" aria-live="polite"></small>
         </fieldset>
-        <label for="text">남길 글</label>
-        <input
-          id="text"
-          type="text"
-          autocomplete="off"
-          required
-          placeholder="기억하고 싶은 마음을 적어 주세요"
-        />
-        <small id="count">0 / 80</small>
+        <div id="entry-mode" role="group" aria-label="글을 남기는 방법">
+          <button
+            type="button"
+            id="mode-type"
+            aria-pressed="true"
+            aria-controls="typed"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="5" width="20" height="14" rx="3" />
+              <path
+                d="M6 9h.3m3.7 0h.3m3.7 0h.3m3.7 0h.3M6 12h.3m3.7 0h.3m3.7 0h.3m3.7 0h.3M8 15h8"
+              /></svg
+            >글자 입력
+          </button>
+          <button
+            type="button"
+            id="mode-hand"
+            aria-pressed="false"
+            aria-controls="pen-pad"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 17l1-4L17 2.8a1.7 1.7 0 0 1 2.4.2l1.1 1.2a1.8 1.8 0 0 1-.2 2.5L8.1 17 4 18Zm11-12 3.3 3.4M4 21c4-1.9 6 1 10-1s4 0 7-1"
+              /></svg
+            >손글씨
+          </button>
+        </div>
+        <div id="typed">
+          <label for="text" class="sr">남길 글</label>
+          <input
+            id="text"
+            type="text"
+            autocomplete="off"
+            required
+            placeholder="기억하고 싶은 마음을 적어 주세요"
+          />
+          <small id="count">0 / 80</small>
+        </div>
+        <div id="pen-pad" hidden>
+          <div class="pen-tools">
+            <label class="neat-label"
+              ><input
+                type="checkbox"
+                id="neat"
+                checked
+                aria-describedby="neat-note"
+              />정갈하게</label
+            >
+            <span id="neat-note" class="sr"
+              >떨린 획을 부드럽게 다듬습니다. 끄면 원래의 필선으로
+              보입니다.</span
+            >
+            <button type="button" id="zoom">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="10" cy="10" r="7" />
+                <path d="m15 15 6 6M7 10h6" />
+                <path class="plus" d="M10 7v6" />
+              </svg>
+              <span id="zoom-label">크게 쓰기</span>
+            </button>
+          </div>
+          <div class="pen-window">
+            <canvas
+              id="paper"
+              width="1536"
+              height="384"
+              tabindex="0"
+              aria-label="손글씨 쓰는 곳"
+              aria-describedby="paper-hint"
+            ></canvas>
+            <span id="paper-hint">손가락이나 펜, 마우스로 써 보세요</span>
+          </div>
+          <div id="pan" hidden role="group" aria-label="확대한 부분">
+            <button id="left" type="button">왼쪽</button>
+            <button id="right" type="button">오른쪽</button>
+          </div>
+          <div class="pen-tools">
+            <button
+              type="button"
+              id="undo"
+              aria-label="한 획 되돌리기"
+              title="되돌리기"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 5 3 11l6 6M3 11h12a5.5 5.5 0 0 1 0 11h-2" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              id="redo"
+              aria-label="한 획 다시 실행"
+              title="다시 실행"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m15 5 6 6-6 6m6-6H9a5.5 5.5 0 0 0 0 11h2" />
+              </svg>
+            </button>
+            <small id="pen-count" aria-live="polite"></small>
+            <button type="button" id="restart">다시 쓰기</button>
+          </div>
+        </div>
         <p>
           남긴 글은 누구나 읽을 수 있고 수정하거나 지울 수 없습니다. 개인 정보와
           링크는 적지 말아 주세요.
@@ -97,6 +189,15 @@
       </form>
       <div id="read" hidden>
         <blockquote id="word" dir="auto"></blockquote>
+        <div id="ink-view" hidden>
+          <canvas
+            id="written-ink"
+            width="1280"
+            height="320"
+            role="img"
+            aria-label="리본에 쓴 손글씨"
+          ></canvas>
+        </div>
         <div id="confirm">
           <p id="warning">이대로 공개하면 다시 고치거나 지울 수 없습니다.</p>
           <div class="actions">
