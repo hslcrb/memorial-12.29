@@ -193,10 +193,12 @@ export function createContacts(patterns: Profile[]) {
           sqrt(v.x * v.x + v.y * v.y + v.z * v.z) *
           (row < 26 ? tie.long : tie.short),
       );
-      const held = { ...tie, latches: [latch(), latch()], fresh: true, spans };
-      owners[tie.row] = held;
-      return held;
+      return { ...tie, latches: [latch(), latch()], fresh: true, spans };
     });
+    // If an incoming span leaves a row empty, the old knot must not
+    // inherit its pre-departure velocity after a later turn back.
+    owners.fill(undefined);
+    for (const tie of ties) owners[tie.row] = tie;
     ties.sort(
       (a, b) =>
         a.a.y - b.a.y ||
