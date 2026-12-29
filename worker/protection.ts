@@ -1,3 +1,4 @@
+import { contactWarning } from "../src/contact-warning.ts";
 import {
   control,
   json,
@@ -149,13 +150,8 @@ export async function privateRequest(
 
 // Metadata, not verdicts. A common condolence never triggers a takedown.
 export function reviewHint(message: string) {
+  if (contactWarning(message)) return "privacy";
   const m = message.normalize("NFKC");
-  if (
-    /\b01[016789][\s().-]*\d{3,4}[\s.-]*\d{4}\b|[\w.+-]+@[\w.-]+|\b\d{6}[- ]?[1-8]\d{6}\b/.test(
-      m,
-    )
-  )
-    return "privacy";
   if (/죽여|죽이겠|찾아가서|폭파하/.test(m)) return "threat";
   if (/죽어라|잘[ ]*죽|벌레들|혐오한다|죽을[ ]*만/.test(m)) return "abuse";
   if (/유가족[ ]*대표|공식[ ]*모금|유족[ ]*계좌/.test(m))

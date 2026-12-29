@@ -122,6 +122,25 @@ test("changing publication status reserves the exact location, invalidates reads
   assert.equal(env.metrics?.read.notModified, 1);
 });
 
+test("담당자 설정 전에도 신고만 접수하고 원문은 자동으로 가리지 않는다", async (t) => {
+  const { post, admin, env, read, keys } = setup(t);
+  env.ADMIN_TOKEN = undefined;
+  const text = { ...address, color, message: "시험 +82 61 000 0000" };
+  assert.equal((await post("ribbons", text)).status, 201);
+  const reportResult = await post("reports", report);
+  assert.equal(reportResult.status, 201);
+  const receipt = await reportResult.json();
+  assert.equal((await (await post("status", receipt)).json()).state, "pending");
+  assert.equal((await admin("hide", report)).status, 404);
+  assert.deepEqual((await (await read()).json()).ribbons, [text]);
+
+  env.ADMIN_TOKEN = keys.ADMIN_TOKEN;
+  const { items } = await (await admin("flags")).json();
+  assert.equal(items.length, 1);
+  assert.equal(items[0].code, "privacy");
+  assert.ok(!JSON.stringify(items).includes(text.message));
+});
+
 test("only a receipt holder sees status, private intake has no free text and an appeal requires another human decision", async (t) => {
   const { post, admin, env, DB } = setup(t);
   assert.equal((await post("reports", report)).status, 404);
