@@ -86,7 +86,7 @@ function enamel(photo) {
   return map;
 }
 
-function readingView() {
+function readingView(back) {
   const dialog = document.createElement("dialog");
   dialog.id = "memorial-marker";
   dialog.setAttribute("aria-labelledby", "marker-heading");
@@ -103,7 +103,12 @@ function readingView() {
     <footer>
       <span>${credit} · 부분 확대</span>
       <a href="${sources}" target="_blank" rel="noopener noreferrer">기록과 출처 ↗</a>
-    </footer>`;
+    </footer>
+    <button class="marker-back">철망으로 돌아가기</button>`;
+  dialog.querySelector(".marker-back").onclick = () => {
+    dialog.close();
+    back();
+  };
   dialog.querySelector("button").onclick = () => dialog.close();
   dialog.querySelector("img").onerror = () => {
     dialog.querySelector("figure").hidden = true;
@@ -180,9 +185,9 @@ export function makeMarker(scene, invalidate) {
       picker.ray.copy(ray);
       return picker.intersectObject(model, true).length > 0;
     },
-    open() {
+    open(back) {
       if (dialog?.open) return;
-      const current = readingView();
+      const current = readingView(back);
       dialog = current;
       document.body.append(current);
       current.addEventListener(

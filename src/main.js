@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { makeWeather } from "./weather.js";
 import { makeShore } from "./shore.js";
 import { sharedRibbons } from "./shared.js";
+import { makeMarker } from "./marker.js";
 import { makeSheet } from "./sheet.js";
 import { closestFree, segmentAt, key } from "./slots.js";
 
@@ -81,6 +82,10 @@ async function start() {
   }
   const weather = await makeWeather(scene, air, camera);
   shore = makeShore(scene, coast, air, weather.u, messages);
+  const marker = makeMarker(scene, () => {
+    dirty = true;
+    canvas.dataset.marker = "ready";
+  });
   const raycast = new T.Raycaster();
   const keys = new Set();
   let yaw = camera.aspect < 0.9 ? 0.79 : 0.915,
@@ -130,6 +135,7 @@ async function start() {
   }
   $("written").onclick = () => stepAlongFence(1, true);
   function focus(a) {
+    fenceView = null;
     yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
     pitch = -Math.atan2(
       1.83 - a.y,
@@ -173,15 +179,74 @@ async function start() {
   let hold,
     lastHover = 0,
     shown = false;
+  // The nearest edge of the stone base is at z=3.727. All walking paths
+  // already stop at z=3.5, so no separate physics body is needed.
+  let fenceView = null;
+  function stopWalking() {
+    clearTimeout(hold);
+    contacts.clear();
+    keys.clear();
+    selected = null;
+    destination = null;
+    hint.hidden = true;
+    if (sheet.active()) $("sheet").close();
+  }
+  function faceMarker() {
+    if (canvas.dataset.marker === "failed") return readMarker();
+    stopWalking();
+    if (!fenceView) {
+      const facingFence = Math.cos(yaw) > 0;
+      fenceView = {
+        position: camera.position.clone(),
+        yaw: facingFence ? yaw : 0,
+        pitch: facingFence ? pitch : -0.225,
+      };
+    }
+    camera.position.set(0.1, 1.63, 2.05);
+    const d = marker.target.clone().sub(camera.position);
+    yaw = Math.atan2(d.x, -d.z);
+    pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
+    notify("안내판을 누르거나 Enter로 크게 읽으세요.");
+  }
+  function faceFence() {
+    stopWalking();
+    if (fenceView) {
+      camera.position.copy(fenceView.position);
+      ({ yaw, pitch } = fenceView);
+      fenceView = null;
+    } else {
+      yaw = camera.aspect < 0.9 ? 0.79 : 0.915;
+      pitch = -0.225;
+      camera.position.z = 1.44;
+    }
+    notify("");
+  }
+  function readMarker() {
+    stopWalking();
+    notify("");
+    marker.open(faceFence);
+  }
+  marker.ready.then((loaded) => {
+    if (loaded) return;
+    canvas.dataset.marker = "failed";
+    if (fenceView && !sheet.active() && !marker.active()) readMarker();
+  });
+  $("marker-find").onclick = faceMarker;
+  $("marker-back").onclick = faceFence;
   canvas.onpointerdown = (e) => {
     selected = null;
     canvas.setPointerCapture(e.pointerId);
     // Capture the actual fold under the fingertip before the next gust.
+    const line = ray(e.clientX, e.clientY);
+    const panel = marker.hit(line);
     contacts.set(e.pointerId, {
       x: e.clientX,
       y: e.clientY,
       moved: false,
-      tie: shore.pick(ray(e.clientX, e.clientY), e.shiftKey),
+      panel,
+      tie: panel ? null : shore.pick(line, e.shiftKey),
     });
     if (contacts.size > 1) for (const p of contacts.values()) p.moved = true;
     clearTimeout(hold);
@@ -213,15 +278,19 @@ async function start() {
     }
     if (e.pointerType !== "mouse" || performance.now() - lastHover < 55) return;
     lastHover = performance.now();
-    const a = shore.pick(ray(x, y));
+    const line = ray(x, y);
+    const a = marker.hit(line) ? "marker" : shore.pick(line);
     canvas.style.cursor = a ? "pointer" : "grab";
     hint.hidden = !a;
     if (a) {
-      hint.textContent = messages.has(key(a))
-        ? "글 읽기"
-        : a.tied
-          ? "리본에 글 남기기"
-          : "새 리본 달기";
+      hint.textContent =
+        a === "marker"
+          ? "안내판 크게 읽기"
+          : messages.has(key(a))
+            ? "글 읽기"
+            : a.tied
+              ? "리본에 글 남기기"
+              : "새 리본 달기";
       hint.style.left = clamp(x + 13, 4, innerWidth - 129) + "px";
       hint.style.top = clamp(y + 17, 4, innerHeight - 39) + "px";
     }
@@ -234,7 +303,8 @@ async function start() {
   canvas.onpointerup = (e) => {
     const p = contacts.get(e.pointerId);
     canvas.onpointercancel(e);
-    if (!p || p.moved) return;
+    if (!p || p.moved || sheet.active() || marker.active()) return;
+    if (p.panel) return readMarker();
     const line = ray(e.clientX, e.clientY);
     const a = p.tie;
     if (a) {
@@ -263,6 +333,7 @@ async function start() {
   addEventListener("keydown", (e) => {
     if (
       sheet.active() ||
+      marker.active() ||
       e.altKey ||
       e.ctrlKey ||
       e.metaKey ||
@@ -271,6 +342,18 @@ async function start() {
       return;
     const k = e.key.toLowerCase();
     hint.hidden = true;
+    if (k === "m" || e.code === "KeyM") {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (
+          Math.cos(yaw) < 0 &&
+          (fenceView || marker.hit(ray(innerWidth / 2, innerHeight / 2)))
+        )
+          faceFence();
+        else faceMarker();
+      }
+      return;
+    }
     if (k === "h" || k === "?") sheet.help();
     if (k === "[" || k === "]" || k === "{" || k === "}") {
       e.preventDefault();
@@ -282,6 +365,11 @@ async function start() {
     }
     if (k === "enter") {
       e.preventDefault();
+      if (
+        marker.hit(ray(innerWidth / 2, innerHeight / 2)) ||
+        (Math.cos(yaw) < 0 && fenceView && !canvas.dataset.marker)
+      )
+        return readMarker();
       sheet.open(selected || nearest(false));
     }
     if (k === "n") sheet.open(nearest(true, selected));
@@ -317,7 +405,7 @@ async function start() {
       season += dt;
     }
     const p = camera.position;
-    if (!sheet.active()) {
+    if (!sheet.active() && !marker.active()) {
       const held = (k) => (keys.has(k) ? 1 : 0);
       yaw += dt * (held("e") - held("q"));
       const forward = held("w") - held("s"),
