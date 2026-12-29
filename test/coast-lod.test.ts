@@ -102,3 +102,80 @@ test("flat wire keeps every diamond with front-facing, non-degenerate faces", ()
     assert.ok(area > 0);
   }
 });
+
+test("phone culling retains every on-screen anchor and reuses near buffers across both seams", async () => {
+  const { makeShore } = await import("../src/shore.ts");
+  const { segmentAt, CAPACITY } = await import("../src/slots.ts");
+  const {
+    Scene,
+    FogExp2,
+    Frustum,
+    Matrix4,
+    PerspectiveCamera,
+    Vector3,
+    InstancedBufferGeometry,
+  } = await import("three");
+  const bytes = readFileSync("public/air.glb");
+  const air = await new GLTFLoader().parseAsync(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    "",
+  );
+  const app = new Scene();
+  app.fog = new FogExp2(0x81919e, 0.083);
+  const u = {
+    clockTime: { value: 0 },
+    wind: { value: 1.56 },
+    rain: { value: 1 },
+    snow: { value: 0 },
+  };
+  const shore = makeShore(app, scene.clone(), air.scene, u, new Map(), true);
+  const camera = new PerspectiveCamera(79, 390 / 844, 0.035, 750);
+  const clip = new Frustum(),
+    matrix = new Matrix4(),
+    position = new Vector3();
+  const buffers = new Set<number>();
+  let compared = 0;
+  let narrowest = Infinity;
+  try {
+    for (const x of [0.34, 2.9, 3.1, 3.2, 2.9, -2.9, -3.1, -2.95]) {
+      shore.move(segmentAt(x));
+      for (const yaw of [0.79, 0, -0.96]) {
+        camera.position.set(x, 1.63, 1.44);
+        camera.rotation.set(-0.225, -yaw, 0, "YXZ");
+        assert.ok(shore.animate(x, camera));
+        clip.setFromProjectionMatrix(
+          matrix.multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse,
+          ),
+        );
+        const ids = new Set<number>();
+        app.traverse((obj) => {
+          if (
+            !(obj instanceof Mesh) ||
+            !(obj.geometry instanceof InstancedBufferGeometry)
+          )
+            return;
+          buffers.add(obj.geometry.id);
+          if (!obj.visible || !obj.parent?.visible) return;
+          const { peg } = obj.geometry.attributes;
+          for (let i = 0; i < obj.geometry.instanceCount; i++)
+            ids.add(peg.getW(i));
+        });
+        narrowest = Math.min(narrowest, ids.size);
+        for (const spot of shore.spots()) {
+          if (!spot.tied || Math.abs(spot.segment - segmentAt(x)) > 1) continue;
+          if (!clip.containsPoint(position.set(spot.x, spot.y, 0))) continue;
+          const id = (((spot.segment % 3) + 3) % 3) * CAPACITY + spot.slot;
+          assert.ok(ids.has(id), "missing on-screen anchor " + id);
+          compared++;
+        }
+      }
+    }
+    assert.ok(compared > 500);
+    assert.equal(buffers.size, 3 * 16);
+    assert.ok(narrowest < 2 * 176);
+  } finally {
+    shore.dispose();
+  }
+});
