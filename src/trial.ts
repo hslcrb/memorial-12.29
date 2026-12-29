@@ -112,20 +112,23 @@ function inscriptions() {
       [822, 210],
     ],
   ];
-  const samples = Array.from({ length: 19 }, (_, n) =>
+  const sample = (n: number) =>
     encodeInk(
       strokes.map((stroke, i) =>
         stroke.map(([x, y], j) => [
           Math.round(
-            480 + (x - 480) * (0.83 + 0.02 * n) + Math.sin(n + i + j) * 3,
+            480 +
+              (x - 480) * (0.83 + 0.02 * (n % 19)) +
+              Math.sin(n + i + j) * 3,
           ),
-          Math.round(y + Math.sin(x / 180 + n) * 9 + Math.cos(n + j) * 3),
+          Math.round(
+            y + Math.sin(x / 180 + n) * 9 + Math.cos(n * 0.613 + j) * 3,
+          ),
         ]),
       ),
       n % 3 !== 0,
-    ),
-  );
-  return { lines, samples };
+    );
+  return { lines, sample };
 }
 
 // Same positions for the on-device route and the USB Chrome replay. The
@@ -137,7 +140,7 @@ export function trialFixture() {
   let count = 0,
     center = 0;
   const messages = new Map<string, Ribbon>();
-  const { lines, samples } = inscriptions();
+  const { lines, sample } = inscriptions();
   for (let i = 0, j = 0; i < line.length; i++) {
     const spot = line[i];
     while (j < line.length && line[j].x - spot.x <= 1) j++;
@@ -151,8 +154,8 @@ export function trialFixture() {
       slot,
       color: SKY,
       ...(slot % 2
-        ? { message: "손글씨", ink: samples[i % samples.length] }
-        : { message: lines[i % lines.length] }),
+        ? { message: "손글씨", ink: sample(i) }
+        : { message: lines[i % lines.length] + " · " + (i + 1) }),
     });
   }
   return { center, count, messages };

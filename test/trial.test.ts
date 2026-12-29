@@ -25,11 +25,11 @@ test("세 날씨가 모두 완성된 후 같은 매듭 576장 사이를 왕복�
   const fixture = [...trial.messages.values()];
   assert.equal(
     new Set(fixture.filter((r) => r.ink).map((r) => r.ink)).size,
-    19,
+    2016,
   );
   assert.equal(
     new Set(fixture.filter((r) => !r.ink).map((r) => r.message)).size,
-    13,
+    2016,
   );
   const start = trial.x;
   let now = 0,
