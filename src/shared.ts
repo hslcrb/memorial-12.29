@@ -123,7 +123,9 @@ export function sharedRibbons({
           : timeout,
     });
     if (at !== epoch || signal?.aborted || center === undefined) return false;
-    if (response.status === 304 && tag && tags.get(path) === tag) return false;
+    // A later registration or refresh may already have replaced the validator.
+    // A 304 for the earlier request must never mask that newer snapshot.
+    if (response.status === 304 && tag) return false;
     if (!response.ok) {
       if (response.status === 429 || response.status === 503)
         retry = Math.max(

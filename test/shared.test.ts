@@ -229,3 +229,51 @@ test("변화가 없을 때 대기 시간을 흩어 놓고 429 대기 시간을 �
   assert.equal(nextInterval(0, 2, 58, 0), 58000);
   assert.equal(nextInterval(0, 7, 0, 1), 120000);
 });
+
+test("등록 전에 보낸 조건부 요청의 304가 뒤늦게 와도 새 글과 가림은 남는다", async () => {
+  const pending: ((r: Response) => void)[] = [];
+  const sent: (string | null)[] = [];
+  const messages = new Map<string, Ribbon>();
+  let errors = 0;
+  const shared = sharedRibbons({
+    messages,
+    active: () => true,
+    refresh() {},
+    failed() {
+      errors++;
+    },
+    request: (_, init) => {
+      sent.push(new Headers(init.headers).get("If-None-Match"));
+      return new Promise((resolve) => pending.push(resolve));
+    },
+  });
+  const snapshot = (revision: number, ribbons: Ribbon[]) =>
+    Response.json(
+      { revision, ribbons },
+      { headers: { etag: '"' + revision + '"' } },
+    );
+  shared.move(0);
+  const initial = shared.poll();
+  pending.shift()!(snapshot(1, [a]));
+  await initial;
+  const near = shared.poll();
+  pending.shift()!(snapshot(1, [a]));
+  await near;
+  const earlier = shared.poll();
+  assert.equal(sent.at(-1), '"1"');
+  const b = { ...a, slot: 5, message: "가상 문구 둘" };
+  assert.ok(shared.register(b, 2));
+  const fresh = shared.reload(0);
+  pending[1](snapshot(3, [{ ...a, hidden: true }, b]));
+  await fresh;
+  pending[0](new Response(null, { status: 304 }));
+  await earlier;
+  assert.equal(errors, 0);
+  assert.equal(messages.get("0:4")?.hidden, true);
+  assert.deepEqual(messages.get("0:5"), b);
+  assert.ok(shared.loaded.has(0));
+  const next = shared.poll();
+  assert.equal(sent.at(-1), '"3"');
+  pending[2](new Response(null, { status: 304 }));
+  await next;
+});
