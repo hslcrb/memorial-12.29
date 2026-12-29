@@ -384,6 +384,8 @@ export async function makeWeather(scene, air, camera, compact = false) {
     grid.setIndex(indices[level]);
     const size = shadowSize(level);
     sun.shadow.mapSize.set(size, size);
+    // Three keeps an existing target when only mapSize changes.
+    sun.shadow.map?.setSize(size, size);
     drops.geometry.setDrawRange(0, [7200, 4800, 3300][level]);
     invalidate();
   }
