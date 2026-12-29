@@ -23,6 +23,8 @@ async function start() {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(60, 1, 0.035, 750);
   camera.position.set(0.34, 1.63, 1.44);
+  const compact = navigator.maxTouchPoints > 0 || innerWidth < 700;
+  let level = compact ? 1 : 0;
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -33,9 +35,11 @@ async function start() {
   function size() {
     renderer.setPixelRatio(
       Math.min(
-        1.7,
+        [1.7, 1.25, 1][level],
         devicePixelRatio,
-        Math.sqrt(2400000 / (innerWidth * innerHeight)),
+        Math.sqrt(
+          [2400000, 920000, 580000][level] / (innerWidth * innerHeight),
+        ),
       ),
     );
     renderer.setSize(innerWidth, innerHeight, false);
@@ -59,7 +63,8 @@ async function start() {
   // Use model download time for the first read. A slow shader compilation
   // should not consume the network timeout of an already completed response.
   let shore;
-  let dirty = true;
+  let dirty = true,
+    poseReady = false;
   const shared = sharedRibbons({
     messages,
     active: () => !document.hidden,
@@ -80,8 +85,10 @@ async function start() {
   } catch {
     console.warn("손글씨 글꼴이 없어 기본 글꼴을 씁니다.");
   }
-  const weather = await makeWeather(scene, air, camera);
-  shore = makeShore(scene, coast, air, weather.u, messages);
+  const weather = await makeWeather(scene, air, camera, compact);
+  shore = makeShore(scene, coast, air, weather.u, messages, compact, () => {
+    poseReady = true;
+  });
   const marker = makeMarker(scene, () => {
     dirty = true;
     canvas.dataset.marker = "ready";
@@ -221,6 +228,8 @@ async function start() {
       pitch = -0.225;
       camera.position.z = 1.44;
     }
+    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
     notify("");
   }
   function readMarker() {
@@ -396,10 +405,31 @@ async function start() {
   });
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
   addEventListener("blur", () => keys.clear());
-  let previousView;
+  let previousView,
+    slow = 0,
+    fast = 0;
+  function balance(dt) {
+    // Hysteresis keeps a single compilation stall or a tab switch from
+    // repeatedly reallocating the drawing buffer.
+    if (!compact || still.checked || !shown) return;
+    slow = dt > 0.038 ? slow + 1 : Math.max(0, slow - 1);
+    fast = dt < 0.022 ? fast + 1 : 0;
+    if (level === 1 ? slow < 18 : fast < 210) return;
+    level = level === 1 ? 2 : 1;
+    slow = fast = 0;
+    weather.setBudget(level);
+    shore.setBudget(level);
+    size();
+    dirty = true;
+  }
   function frame(now) {
     const dt = Math.min(0.1, (now - previous) * 0.001);
     previous = now;
+    if (document.hidden || (shown && (marker.active() || sheet.active()))) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    balance(dt);
     if (!still.checked) {
       time += dt;
       season += dt;
@@ -434,7 +464,7 @@ async function start() {
     }
     camera.rotation.set(pitch, -yaw, 0, "YXZ");
     const section = segmentAt(p.x);
-    shore.move(section);
+    if (shore.move(section)) dirty = true;
     shared.move(section);
     // Keep the keyboard and pointer active without redrawing still frames.
     const view = [
@@ -446,11 +476,13 @@ async function start() {
       innerHeight,
       weatherMode.selectedIndex,
     ].join(",");
-    if (still.checked && !dirty && previousView === view) {
+    if (still.checked && !poseReady && !dirty && previousView === view) {
       requestAnimationFrame(frame);
       return;
     }
-    dirty = false;
+    if (dirty || (still.checked && (poseReady || view !== previousView)))
+      weather.invalidate();
+    dirty = poseReady = false;
     previousView = view;
     weather.update(
       time,
@@ -458,7 +490,10 @@ async function start() {
         ? weatherTimes[weatherMode.selectedIndex]
         : season,
     );
-    shore.animate();
+    if (!shore.animate()) {
+      requestAnimationFrame(frame);
+      return;
+    }
     renderer.render(scene, camera);
     if (!shown) {
       $("loading").style.opacity = "0";

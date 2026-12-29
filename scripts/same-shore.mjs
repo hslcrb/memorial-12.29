@@ -33,7 +33,8 @@ async function visitor() {
     if (
       ["fetch", "xhr", "eventsource"].includes(r.resourceType()) &&
       u.protocol === "http:" &&
-      !u.pathname.endsWith(".bin")
+      !u.pathname.endsWith(".bin") &&
+      !u.pathname.endsWith(".glb")
     ) {
       api.push(r);
     }
