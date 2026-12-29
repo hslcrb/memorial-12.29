@@ -1,6 +1,6 @@
 {
   "name": "memorial-1229",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -30,6 +30,7 @@
     "check:protection": "node scripts/protection-ui.ts",
     "check:load": "node scripts/load.ts",
     "check:operations": "node scripts/operations.ts",
+    "check:knots": "node scripts/knot-bench.ts",
     "check:restore": "node --import tsx --test --test-name-pattern=backup test/protection.test.ts",
     "check:cloth": "tsx scripts/cloth-window.ts"
   },
