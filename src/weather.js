@@ -1,4 +1,5 @@
 import * as T from "three";
+import { cloudDrift, transmissionAt } from "./clouds.js";
 import { shadowCadence, shadowSize, tideIndices } from "./weather-budget.js";
 
 const durations = [190, 85, 140, 92, 73];
@@ -24,16 +25,18 @@ export function spring({ bend, speed }, load, dt) {
 // We develop the sky plates in Blender. Composite in display space, then
 // use linear light in the standard materials on the beach.
 const skyCode = `
-uniform sampler2D evening, blue, cloud;
+uniform sampler2D evening, blue, cloud, noiseField;
+uniform vec4 drift;
+uniform float transmission, mipBias;
 uniform vec3 mist;
 uniform float budget, clearDay,dawn,rain,snow,clockTime,sun;
 const float PI=3.14159265;
 // Give clouds a little local contrast in the sky. Their low frequencies
 // alone survive reflection by thousands of unresolved surface ripples.
 vec3 plate(sampler2D imageMap,vec2 uv,bool detail) {
-  if(!detail) return textureLod(imageMap,uv,3.6).rgb;
+  if(!detail) return textureLod(imageMap,uv,3.6-mipBias).rgb;
   vec3 base=texture2D(imageMap,uv).rgb;
-  return base+.43*(base-textureLod(imageMap,uv,5.4).rgb);
+  return base+.43*(base-textureLod(imageMap,uv,5.4-mipBias).rgb);
 }
 vec3 atmosphere(vec3 ray,bool detail) {
   float az=atan(ray.x,-ray.z)-sun;
@@ -49,7 +52,6 @@ vec3 atmosphere(vec3 ray,bool detail) {
   c=mix(c,vec3(.96,.79,.70)+vec3(.14,.033,-.025)*glow,
         .25*(1.-smoothstep(.0,.083,alt)));
   st.y+=.016;
-  st.x+=sin(clockTime*.006)*.032;
   if (clearDay>.001) {
     vec3 sky=plate(blue,st,detail)*vec3(.76,.956,1.16);
     sky=mix(sky,vec3(.87,.94,.98),.56*exp(-abs(alt)*15.));
@@ -61,6 +63,19 @@ vec3 atmosphere(vec3 ray,bool detail) {
     storm=mix(storm,mist,.38*exp(-abs(alt)*10.));
     c=mix(c,storm,rain+snow);
   }
+  // Two moving layers over a fixed panorama. Project onto the cloud base;
+  // the bias keeps the finite weather field from stretching at sea level.
+  if(detail){
+    vec2 plane=ray.xz/(.21+max(0.,ray.y));
+    float highDeck=textureLod(noiseField,plane*vec2(.074,.094)+drift.xy,0.).b;
+    float lowDeck=textureLod(noiseField,plane*vec2(.135,.19)+drift.zw,0.).b;
+    float cover=smoothstep(.38,.73,.68*highDeck+.32*lowDeck);
+    vec3 veil=mix(vec3(.66,.668,.737),vec3(.91,.704,.60),glow);
+    veil=mix(veil,vec3(.955,.975,1.),clearDay);
+    veil=mix(veil,mist*(.97+.11*highDeck),rain+snow);
+    c=mix(c,veil,cover*(.35+.39*glow)*smoothstep(.0,.10,ray.y));
+  }
+  c*=.94+.06*transmission;
   float inland=smoothstep(-.69,.0,ray.z);
   float horizon=1.-smoothstep(.0,.18,abs(ray.y));
   return mix(c,mist,inland*horizon);
@@ -99,7 +114,6 @@ void main(){
 const oceanCode = `
 varying vec3 point;
 varying vec2 slope;
-uniform sampler2D noiseField;
 vec3 chop(vec2 p){return texture2D(noiseField,p).rgb*2.-1.;}
 void main(){
   vec3 ray=normalize(point-cameraPosition);
@@ -138,8 +152,8 @@ void main(){
   float shine=max(0.,dot(r,light));
   float path=pow(max(0.,dot(normalize(vec3(ray.x,0.,ray.z)),light)),22.);
   float glow=.12*path+.40*pow(shine,80.)+3.4*pow(shine,1440.);
-  color+=vec3(1.,.72,.37)*glow*(1.-rain-snow-clearDay)*visibility;
-  color+=vec3(.83,.92,1.)*clearDay*1.1*pow(max(0.,dot(r,normalize(vec3(.42,.74,-.63)))),960.);
+  color+=vec3(1.,.72,.37)*glow*(1.-rain-snow-clearDay)*visibility*transmission;
+  color+=vec3(.83,.92,1.)*clearDay*transmission*1.1*pow(max(0.,dot(r,normalize(vec3(.42,.74,-.63)))),960.);
   // Whitecaps break only at steep, high crests. Leave a translucent,
   // ragged fringe around each crest, and a wash of bubbles at the rocks.
   float turbulent=.49*a.z+.28*b.z+.21*c.z+.12*f.z;
@@ -157,7 +171,8 @@ void main(){
   else {
     float amber=1.-snow-rain-clearDay;
     vec3 warm=mix(vec3(.94,.765,.70),vec3(.93,.71,.70),dawn);
-    warm+=vec3(.115,.039,.018)*path;
+    warm+=vec3(.115,.039,.018)*path*transmission;
+    warm*=.94+.06*transmission;
     haze=mix(mist,warm,amber*(1.-smoothstep(-.69,0.,ray.z)));
   }
   float fog=1.-exp(-d*(.0044+.013*rain+.018*snow));
@@ -165,7 +180,7 @@ void main(){
   gl_FragColor=vec4(color,1.);
 }`;
 
-function makeNoise() {
+export function makeNoise() {
   // Periodic height in blue, spatial derivatives in red and green.
   // Hardware mipmaps integrate unresolved wavelets near the horizon.
   const size = 256,
@@ -292,6 +307,9 @@ export async function makeWeather(scene, air, camera, compact = false) {
     }),
   );
   u.noiseField = { value: makeNoise() };
+  u.drift = { value: new T.Vector4() };
+  u.transmission = { value: 1 };
+  u.mipBias = { value: compact ? 1 : 0 };
   u.mist = { value: new T.Color() };
   // Use a low-resolution plate for the broad reflection in brushed metal.
   const envCanvas = downsample(u.evening.value.image, compact ? 256 : 512);
@@ -378,6 +396,18 @@ export async function makeWeather(scene, air, camera, compact = false) {
         snow = u.snow.value;
       u.sun.value = innerWidth / innerHeight < 0.9 ? 0.67 : 0.42;
       u.clockTime.value = time;
+      const drift = cloudDrift(time, u.drift.value);
+      const noise = u.noiseField.value.image;
+      const eveningLight = transmissionAt(noise, drift, u.sun.value);
+      const light =
+        u.clearDay.value > 0
+          ? T.MathUtils.lerp(
+              eveningLight,
+              transmissionAt(noise, drift, u.sun.value, true),
+              u.clearDay.value,
+            )
+          : eveningLight;
+      u.transmission.value = light;
       const load =
         0.78 +
         0.18 * Math.sin(0.81 * time) +
@@ -391,7 +421,10 @@ export async function makeWeather(scene, air, camera, compact = false) {
       ocean.position.x = camera.position.x;
       sky.position.copy(camera.position);
       drops.visible = storm + snow > 0.001;
-      scene.fog.color.copy(haze[start]).lerp(haze[end], mix);
+      scene.fog.color
+        .copy(haze[start])
+        .lerp(haze[end], mix)
+        .multiplyScalar(0.93 + 0.07 * light);
       u.mist.value.copy(scene.fog.color).convertLinearToSRGB();
       scene.fog.density = 0.042 + snow * 0.029 + storm * 0.041;
       if (
@@ -411,10 +444,13 @@ export async function makeWeather(scene, air, camera, compact = false) {
         -10,
       );
       sun.target.position.set(camera.position.x, 0, 0);
-      sun.intensity = 5.3 - u.clearDay.value * 2.3 - 5.0 * (storm + snow);
+      sun.intensity =
+        (5.3 - u.clearDay.value * 2.3 - 5.0 * (storm + snow)) *
+        (0.3 + 0.7 * light);
       sun.color.set(0xffc68e).lerp(sunTint, u.clearDay.value);
-      scene.environmentIntensity = 0.55 - 0.39 * storm;
-      fill.intensity = 1.48 - 0.5 * storm + 0.58 * snow;
+      scene.environmentIntensity =
+        (0.55 - 0.39 * storm) * (0.82 + 0.18 * light);
+      fill.intensity = (1.48 - 0.5 * storm + 0.58 * snow) * (0.9 + 0.1 * light);
     },
   };
 }
