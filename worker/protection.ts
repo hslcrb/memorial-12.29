@@ -161,7 +161,7 @@ export function reviewHint(message: string) {
   if (/죽어라|잘[ ]*죽|벌레들|혐오한다|죽을[ ]*만/.test(m)) return "abuse";
   if (/유가족[ ]*대표|공식[ ]*모금|유족[ ]*계좌/.test(m))
     return "impersonation";
-  if (/(.{2,8})\1{4,}|(.)\1{11,}/u.test(m)) return "spam";
+  if (/(.{2,8})\1{4,}|(.)\2{11,}/u.test(m)) return "spam";
   return "";
 }
 
@@ -285,6 +285,7 @@ async function moderate(request: Request, env: ApiBindings) {
       return invalid();
     return json({
       ...control(db),
+      total: db.all("SELECT count(*) AS n FROM protection")[0].n,
       locations: db.all(
         "SELECT segment,slot,state FROM protection WHERE (segment,slot)>(?,?) ORDER BY segment,slot LIMIT 250",
         s,
