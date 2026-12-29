@@ -64,6 +64,11 @@ export function createTrial(observer: TrialObserver) {
   }
   return {
     messages,
+    get gust() {
+      return progress <= 2
+        ? 0
+        : 0.55 * Math.sin((progress - 2) * 1.5 * Math.PI) ** 2;
+    },
     get x() {
       return start + 7.29 * (2 - Math.abs(progress - 2));
     },

@@ -139,12 +139,20 @@ export function makeShore(
     visible = new Set<Anchor>(),
     layout: Anchor[] = [],
     level = initialBudget;
-  const satin = new T.MeshStandardMaterial({
-    roughness: 0.68,
-    metalness: 0,
-    side: T.DoubleSide,
-    vertexColors: true,
-  });
+  // Preserve the custom fibre highlight and transmission terms on every
+  // tier. For the low-memory entry tier use diffuse lighting under them.
+  const satin =
+    initialBudget === 2
+      ? new T.MeshLambertMaterial({
+          side: T.DoubleSide,
+          vertexColors: true,
+        })
+      : new T.MeshStandardMaterial({
+          roughness: 0.68,
+          metalness: 0,
+          side: T.DoubleSide,
+          vertexColors: true,
+        });
   const sky = folded(satin, texture, u, atlas);
   const depth = folded(
     new T.MeshDepthMaterial({

@@ -484,7 +484,7 @@ export async function makeWeather(
       environment.dispose();
       sun.shadow.dispose();
     },
-    update(time: number, season: number) {
+    update(time: number, season: number, extraLoad = 0) {
       const { start, end, mix } = climateAt(season);
       modes.forEach((name, i) => {
         u[name].value = start === i + 1 ? 1 - mix : end === i + 1 ? mix : 0;
@@ -505,7 +505,7 @@ export async function makeWeather(
             )
           : eveningLight;
       u.transmission.value = light;
-      const load = windLoad(time, storm);
+      const load = windLoad(time, storm) + extraLoad;
       springState = spring(springState, load, Math.min(0.1, time - lastTime));
       u.wind.value = springState.bend;
       // Integrate speed as snow turns to rain, keeping every drop continuous.
@@ -520,7 +520,15 @@ export async function makeWeather(
         .multiplyScalar(0.93 + 0.07 * light);
       u.mist.value.copy(fog.color).convertLinearToSRGB();
       fog.density = 0.042 + snow * 0.029 + storm * 0.041;
-      if (
+      // Dense rain removes nearly all direct light. Preserve the allocated
+      // target and compiled shader but stop casting until the cloud lifts.
+      const oldShadow = sun.shadow.intensity;
+      sun.shadow.intensity =
+        u.budget.value === 2 ? T.MathUtils.clamp((0.98 - storm) * 10, 0, 1) : 1;
+      if (sun.shadow.intensity === 0 && sun.shadow.map) {
+        sun.shadow.needsUpdate = false;
+      } else if (
+        oldShadow === 0 ||
         sun.shadow.needsUpdate ||
         time - shadowAt >= shadowCadence(u.budget.value, storm) - 1e-6 ||
         Math.abs(camera.position.x - shadowX) >

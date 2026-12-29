@@ -22,7 +22,7 @@ export function displayBudget(
       if (!compact || seconds <= 0) return false;
       slow =
         seconds > (level === 2 ? 0.047 : 0.038)
-          ? slow + 1
+          ? slow + (seconds > 0.075 && level === 2 ? 3 : 1)
           : Math.max(0, slow - 1);
       fast = seconds < 0.022 ? fast + 1 : 0;
       if (slow >= (level === 2 ? 24 : 18)) {

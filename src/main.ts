@@ -60,7 +60,9 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     powerPreference: "high-performance",
   });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFShadowMap;
+  // Use a single depth tap on small devices. Keep the choice stable to avoid
+  // recompiling every material at an adaptive resolution transition.
+  renderer.shadowMap.type = level === 2 ? T.BasicShadowMap : T.PCFShadowMap;
   function size() {
     canvas.dataset.level = String(level);
     renderer.setPixelRatio(
@@ -615,6 +617,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       weatherMode.selectedIndex
         ? weatherTimes[weatherMode.selectedIndex]
         : season,
+      trial?.gust ?? 0,
     );
     if (!shore.animate(p.x, camera)) {
       schedule();
