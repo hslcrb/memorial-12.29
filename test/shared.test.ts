@@ -120,3 +120,112 @@ test("돌아선 화면에서 늦게 도착한 조회는 글과 DOM을 갱신하�
   assert.equal(shared.loaded.size, 0);
   assert.deepEqual(events, []);
 });
+
+test("구간 번호가 늦은 답과 등록 응답에서 비공개 글을 되살리지 않는다", async () => {
+  const pending: ((r: Response) => void)[] = [];
+  const messages = new Map<string, Ribbon>();
+  const send = (r: Ribbon, revision: number) =>
+    Response.json({ revision, ribbons: [r] });
+  const shared = sharedRibbons({
+    messages,
+    active: () => true,
+    refresh() {},
+    failed() {},
+    request: () => new Promise((resolve) => pending.push(resolve)),
+  });
+  shared.move(0);
+  const first = shared.poll();
+  const body = { ...a, ink: "1AAA" };
+  pending.shift()!(send(body, 1));
+  await first;
+  assert.equal(messages.get("0:4")?.ink, body.ink);
+  const old = shared.poll(),
+    fresh = shared.reload();
+  pending[1](send({ ...body, hidden: true }, 2));
+  await fresh;
+  pending[0](send(body, 1));
+  await old;
+  assert.equal(shared.register(body, 1), false);
+  const hidden = messages.get("0:4")!;
+  assert.deepEqual(hidden, {
+    segment: 0,
+    slot: 4,
+    message: "비공개 리본",
+    color: a.color,
+    hidden: true,
+  });
+  const restored = shared.reload();
+  pending[2](send(body, 3));
+  await restored;
+  assert.deepEqual(messages.get("0:4"), body);
+});
+
+test("같은 범위의 ETag만 재사용하고 복귀 직후 다시 확인한다", async () => {
+  const requests: string[] = [];
+  const messages = new Map<string, Ribbon>();
+  const shared = sharedRibbons({
+    messages,
+    active: () => true,
+    refresh() {},
+    failed() {},
+    request: async (url, opts) => {
+      const t = new Headers(opts.headers).get("If-None-Match") ?? "";
+      requests.push(t);
+      return t
+        ? new Response(null, { status: 304 })
+        : Response.json(
+            { revision: 1, ribbons: [a] },
+            { headers: { etag: '"' + url + '"' } },
+          );
+    },
+  });
+  shared.move(0);
+  await shared.poll();
+  await shared.poll();
+  await shared.poll();
+  shared.resume();
+  await shared.poll();
+  assert.deepEqual(requests, [
+    "",
+    "",
+    '"/api/ribbons?from=-4&to=4"',
+    '"/api/ribbons?from=-10&to=10"',
+  ]);
+  assert.equal(messages.get("0:4")?.message, a.message);
+});
+
+test("오프라인일 때 자리를 열어 주지 않고 다음 조회에서 복구한다", async () => {
+  let ok = true;
+  const messages = new Map<string, Ribbon>();
+  const shared = sharedRibbons({
+    messages,
+    active: () => true,
+    refresh() {},
+    failed() {},
+    request: async () =>
+      ok
+        ? Response.json({ revision: 1, ribbons: [a] })
+        : Response.json({}, { status: 503 }),
+  });
+  shared.move(0);
+  await shared.poll();
+  ok = false;
+  await shared.poll();
+  assert.equal(messages.size, 0);
+  assert.ok(!shared.loaded.has(0));
+  ok = true;
+  await shared.poll();
+  assert.equal(messages.size, 1);
+  assert.ok(shared.loaded.has(0));
+});
+
+test("변화가 없을 때 대기 시간을 흩어 놓고 429 대기 시간을 지킨다", async () => {
+  const { nextInterval } = await import("../src/shared.ts");
+  assert.deepEqual(
+    [0, 1, 2, 10].map((n) => nextInterval(n, 0, 0, 1)),
+    [10000, 20000, 30000, 30000],
+  );
+  assert.equal(nextInterval(2, 0, 0, 0), 27000);
+  assert.equal(nextInterval(0, 2, 58, 0), 58000);
+  assert.equal(nextInterval(0, 7, 0, 1), 120000);
+});
