@@ -34,7 +34,8 @@ export type PhoneReport = {
 export type TrialObserver = {
   // The single storm is also used by the previous replay and its regression tests.
   allWeather?: boolean;
-  phase?: (mode: TrialMode, ready: boolean) => void;
+  rounds?: 1 | 3;
+  phase?: (mode: TrialMode, ready: boolean, round: number) => void;
   finish: (result: PhoneReport, reports: PhoneReport[]) => void;
   fail: (message: string) => void;
 };
@@ -170,13 +171,17 @@ function p95(sorted: number[]) {
 // are retained separately from the steady-weather walk.
 export function createTrial(observer: TrialObserver) {
   const { center, count, messages } = trialFixture();
+  // Keep a single fixture, renderer, adaptive budget and physics worker for
+  // every lap. The older storm-only replay is always a single pass.
+  const rounds = observer.allWeather && observer.rounds === 3 ? 3 : 1;
   const sequence: readonly TrialMode[] = observer.allWeather ? trialModes : [5];
   const reports: PhoneReport[] = [];
   const start = center - 7.29,
     legMs = 4500;
   const gaps: number[] = [],
     crowded: number[] = [];
-  let mode = sequence[0],
+  let round = 1,
+    mode = sequence[0],
     tiers: string[] = [],
     dense: [number, number] = [0, 0],
     milestonesMs: number[] = [],
@@ -194,7 +199,7 @@ export function createTrial(observer: TrialObserver) {
     done = true;
     observer.fail(reason);
   }
-  observer.phase?.(mode, false);
+  observer.phase?.(mode, false, round);
   return {
     messages,
     get mode() {
@@ -239,7 +244,7 @@ export function createTrial(observer: TrialObserver) {
         first = now;
         wind = force;
         ties = occupied;
-        observer.phase?.(mode, true);
+        observer.phase?.(mode, true, round);
         return;
       }
       if (!settled)
@@ -305,14 +310,15 @@ export function createTrial(observer: TrialObserver) {
         milestonesMs,
       };
       reports.push(report);
-      if (reports.length === sequence.length) {
+      if (reports.length === rounds * sequence.length) {
         done = true;
         observer.finish(report, reports);
         return;
       }
       // Keep the same WebGL context, thermal state and adaptive display
       // budget. Do not recreate the shore or reset ongoing cloth motion.
-      mode = sequence[reports.length];
+      round = 1 + Math.floor(reports.length / sequence.length);
+      mode = sequence[reports.length % sequence.length];
       gaps.length = crowded.length = 0;
       tiers = [];
       dense = [0, 0];
@@ -320,7 +326,7 @@ export function createTrial(observer: TrialObserver) {
       warm = progress = warmMaxMs = 0;
       loading = now;
       first = -1;
-      observer.phase?.(mode, false);
+      observer.phase?.(mode, false, round);
     },
   };
 }
