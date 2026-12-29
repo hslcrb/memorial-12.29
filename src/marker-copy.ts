@@ -2,11 +2,12 @@
 // The official record, photo and rights information are linked below.
 export const title = "12ㆍ29여객기참사";
 export const dateline = "2024. 12. 29.  오전 9시 3분    무안국제공항";
+export const localizer = "콘크리트 로컬라이저";
 export const lines = [
-  "태국 방콕에서 출발한 제주항공 2216편",
-  "여객기가 전남 무안국제공항에 착륙하던 중",
-  "활주로를 벗어났습니다. 이 참사로 탑승자",
-  "181명 가운데 179명이 목숨을 잃었습니다.",
+  "방콕에서 출발한 제주항공 2216편이",
+  "무안국제공항에 착륙한 뒤 활주로를 벗어나",
+  localizer + " 둔덕과 충돌했습니다.",
+  "탑승자 181명 중 179명이 목숨을 잃었습니다.",
 ];
 export const remembrance = "희생자 한 분 한 분을 기억합니다.";
 export const caption = "무안스포츠파크 합동분향소 · 2024. 12. 31.";

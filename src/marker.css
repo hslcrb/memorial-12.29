@@ -103,7 +103,10 @@
   font-size: inherit;
   margin: 1em 0;
 }
-#memorial-marker strong {
+#memorial-marker p strong {
+  font-weight: 700;
+}
+#memorial-marker > strong {
   display: block;
   font-size: 1.025em;
   font-weight: 700;

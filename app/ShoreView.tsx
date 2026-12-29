@@ -5,6 +5,7 @@ import {
   credit,
   dateline,
   lines,
+  localizer,
   photoPath,
   remembrance,
   sourceLabel,
@@ -21,6 +22,7 @@ const colors = [
 ] as const;
 
 function MarkerReading() {
+  const [before, after] = lines.join(" ").split(localizer);
   return (
     <dialog id="memorial-marker" aria-labelledby="marker-heading">
       <button
@@ -48,7 +50,11 @@ function MarkerReading() {
         </div>
         <figcaption>{caption}</figcaption>
       </figure>
-      <p>{lines.join(" ")}</p>
+      <p>
+        {before}
+        <strong>{localizer}</strong>
+        {after}
+      </p>
       <strong>{remembrance}</strong>
       <footer>
         <span>{credit}</span>

@@ -18,10 +18,10 @@ sources = {
 }
 source = (ROOT / 'src/marker-copy.ts').read_text()
 regular = {c for c in source if c.isprintable() and (ord(c) > 127 or c in ' .0123456789')}
-# Only these two statements are printed in bold on both surfaces.
-headings = findall(r'const (?:title|remembrance) = "([^"]+)"', source)
-if len(headings) != 2:
-    raise ValueError('Check marker title and remembrance text before subsetting')
+# Only these three passages are printed in bold on both surfaces.
+headings = findall(r'const (?:title|remembrance|localizer) = "([^"]+)"', source)
+if len(headings) != 3:
+    raise ValueError('Check marker title, localizer and remembrance text before subsetting')
 bold = set(''.join(headings))
 for name, digest in sources.items():
     src = CACHE / name
