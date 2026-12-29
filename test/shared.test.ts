@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sharedRibbons } from "../src/shared.js";
+import { sharedRibbons, type Ribbon } from "../src/shared.ts";
 
 const a = { segment: 0, slot: 4, color: "#83cdf2", message: "오래 기억합니다" };
-function setup() {
-  const queue = [];
-  const events = [];
-  const messages = new Map();
+function setup(signal?: AbortSignal) {
+  const queue: {
+    path: string;
+    send: (ribbons: Ribbon[], status?: number) => void;
+  }[] = [];
+  const events: string[] = [];
+  const messages = new Map<string, Ribbon>();
   let active = true;
   const shared = sharedRibbons({
     messages,
+    signal,
     active: () => active,
     refresh: () => events.push("refresh"),
     failed: () => events.push("failed"),
@@ -22,7 +26,13 @@ function setup() {
         }),
       ),
   });
-  return { shared, messages, events, queue, setActive: (v) => (active = v) };
+  return {
+    shared,
+    messages,
+    events,
+    queue,
+    setActive: (v: boolean) => (active = v),
+  };
 }
 
 test("이동 경로 대신 묶인 철망 범위만 읽고, 머무는 동안에는 가까운 글만 확인한다", async () => {
@@ -94,4 +104,19 @@ test("글을 쓰기 전 시작한 응답이 경합 후 새로 읽은 글을 지�
   await first;
   assert.deepEqual(messages.get("0:4"), a);
   assert.deepEqual(events, ["refresh"]);
+});
+
+test("돌아선 화면에서 늦게 도착한 조회는 글과 DOM을 갱신하지 않는다", async () => {
+  const controller = new AbortController();
+  const { shared, messages, queue, events } = setup(controller.signal);
+  shared.move(0);
+  const pending = shared.poll();
+  controller.abort();
+  queue[0].send([a]);
+  await pending;
+  shared.move(7);
+  assert.equal(queue.length, 1);
+  assert.equal(messages.size, 0);
+  assert.equal(shared.loaded.size, 0);
+  assert.deepEqual(events, []);
 });

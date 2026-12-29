@@ -1,4 +1,19 @@
-import { key } from "./slots.js";
+import { key, type Address } from "./slots.ts";
+
+export type Ribbon = Address & {
+  color: string;
+  message: string;
+  ink?: string;
+};
+
+interface SharedOptions {
+  messages: Map<string, Ribbon>;
+  active: () => boolean;
+  refresh: () => void;
+  failed: () => void;
+  request?: (url: string, init: RequestInit) => Promise<Response>;
+  signal?: AbortSignal;
+}
 
 // Share inscriptions, never an avatar, camera pose, or visitor ID. The API sees
 // a window of fence sections, changing in four-section (24 m) increments.
@@ -8,21 +23,28 @@ export function sharedRibbons({
   refresh,
   failed,
   request = fetch,
-}) {
-  const loaded = new Set();
-  let center,
+  signal,
+}: SharedOptions) {
+  const loaded = new Set<number>();
+  let center: number | undefined,
     complete = false,
-    pending;
+    pending: Promise<void> | undefined;
 
-  async function read(mid, radius) {
+  async function read(mid: number, radius: number) {
+    if (signal?.aborted) return;
+    const timeout = AbortSignal.timeout(10000);
     const from = mid - radius,
       to = mid + radius;
     const response = await request("/api/ribbons?from=" + from + "&to=" + to, {
-      signal: AbortSignal.timeout(10000),
+      signal:
+        signal && AbortSignal.any
+          ? AbortSignal.any([signal, timeout])
+          : timeout,
       credentials: "omit",
     });
     if (!response.ok) throw new Error("ribbons");
-    const { ribbons } = await response.json();
+    const { ribbons }: { ribbons: Ribbon[] } = await response.json();
+    if (signal?.aborted || center === undefined) return;
     let changed = false;
     // An earlier GET can finish after a successful POST. Inscriptions are
     // immutable, so an older snapshot must never replace the local collection.
@@ -37,8 +59,9 @@ export function sharedRibbons({
     if (changed) refresh();
   }
 
-  function poll() {
-    if (pending || center === undefined || !active()) return pending;
+  function poll(): Promise<void> | undefined {
+    if (pending || signal?.aborted || center === undefined || !active())
+      return pending;
     const mid = center;
     // The camera stays within two sections of mid. An extra two sections
     // cover all selectable ribbons, eight cover the distant blue cloth.
@@ -47,7 +70,7 @@ export function sharedRibbons({
         if (mid === center) complete = true;
       })
       .catch(() => {
-        if (mid === center && active()) failed();
+        if (!signal?.aborted && mid === center && active()) failed();
       })
       .finally(() => {
         pending = undefined;
@@ -56,7 +79,8 @@ export function sharedRibbons({
     return pending;
   }
 
-  function move(section) {
+  function move(section: number) {
+    if (signal?.aborted) return;
     if (center !== undefined && Math.abs(section - center) <= 2) return;
     center = Math.max(-999990, Math.min(999990, Math.round(section / 4) * 4));
     complete = false;
@@ -67,5 +91,9 @@ export function sharedRibbons({
   }
 
   // A 409 needs a snapshot started *after* the rejected write.
-  return { loaded, move, poll, reload: () => read(center, 4) };
+  function reload() {
+    if (center === undefined) throw new Error("No active section");
+    return read(center, 4);
+  }
+  return { loaded, move, poll, reload };
 }
