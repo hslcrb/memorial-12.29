@@ -55,6 +55,7 @@ npm run check:motion
 npm run check:walk
 npm run check:storm
 npm run check:swept -- --all
+npm run check:knots
 npm run check:trial
 npm run check:raster
 npm run preview
