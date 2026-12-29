@@ -1,0 +1,3764 @@
+{
+  "format": "memorial-1229/raster-1",
+  "browser": "Debian Chromium 156.0.8078.79",
+  "renderer": "ANGLE Vulkan SwiftShader Device (Subzero)",
+  "viewport": [
+    390,
+    844
+  ],
+  "dpr": 2,
+  "buffer": [
+    304,
+    658
+  ],
+  "camera": [
+    -6.543478260869565,
+    1.63,
+    1.44
+  ],
+  "pitch": -0.225,
+  "yaw": -0.79,
+  "modes": [
+    6,
+    7,
+    5,
+    1
+  ],
+  "measurement": "ms includes RGBA readPixels. submit is CPU command submission only. Independent frozen passes, not additive.",
+  "before": {
+    "tag": "v1.8.1",
+    "firstDrawMs": [
+      7474.400000002235,
+      659.3000000007451,
+      733.8000000007451,
+      726.3999999985099
+    ],
+    "samples": [
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "all",
+        "ms": 513.2000000029802,
+        "submit": 3.800000000745058,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "shadow",
+        "ms": 565.5,
+        "submit": 4.5,
+        "calls": 52,
+        "tris": 119002
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "scissor",
+        "ms": 45,
+        "submit": 2.2000000029802322,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "none",
+        "ms": 4.5,
+        "submit": 3.199999999254942,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "Ground,Rocks",
+        "ms": 291.9000000022352,
+        "submit": 0.6000000014901161,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "Sky,Ocean",
+        "ms": 171.69999999925494,
+        "submit": 1.300000000745058,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "ribbons",
+        "ms": 63.30000000074506,
+        "submit": 0.6000000014901161,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "precip",
+        "ms": 5.5,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "Grass,Reeds",
+        "ms": 67.39999999850988,
+        "submit": 0.8000000007450581,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "Wire,Frame",
+        "ms": 95.20000000298023,
+        "submit": 0.5,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "Wire,Frame",
+        "ms": 27.200000002980232,
+        "submit": 0.7000000029802322,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "Grass,Reeds",
+        "ms": 37,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "precip",
+        "ms": 2,
+        "submit": 0.29999999701976776,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "ribbons",
+        "ms": 72,
+        "submit": 0.9000000022351742,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "Sky,Ocean",
+        "ms": 158,
+        "submit": 1.300000000745058,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "Ground,Rocks",
+        "ms": 205.29999999701977,
+        "submit": 0.6999999992549419,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "none",
+        "ms": 1.8999999985098839,
+        "submit": 0.5,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "scissor",
+        "ms": 58.19999999925494,
+        "submit": 1.800000000745058,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "shadow",
+        "ms": 549.6000000014901,
+        "submit": 3.5,
+        "calls": 52,
+        "tris": 119002
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "all",
+        "ms": 564.8000000007451,
+        "submit": 2.5,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "all",
+        "ms": 515.6999999992549,
+        "submit": 2.800000000745058,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "shadow",
+        "ms": 551,
+        "submit": 6.699999999254942,
+        "calls": 52,
+        "tris": 119002
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "scissor",
+        "ms": 44.29999999701977,
+        "submit": 2.199999999254942,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "none",
+        "ms": 3.800000000745058,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "Ground,Rocks",
+        "ms": 201,
+        "submit": 0.6999999992549419,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "Sky,Ocean",
+        "ms": 126,
+        "submit": 0.3999999985098839,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "ribbons",
+        "ms": 71.89999999850988,
+        "submit": 0.6999999992549419,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "precip",
+        "ms": 7.399999998509884,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "Grass,Reeds",
+        "ms": 52.19999999925494,
+        "submit": 2.100000001490116,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "Wire,Frame",
+        "ms": 43.600000001490116,
+        "submit": 0.8000000007450581,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "Wire,Frame",
+        "ms": 28.300000000745058,
+        "submit": 1.6000000014901161,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "Grass,Reeds",
+        "ms": 49.899999998509884,
+        "submit": 0.5999999977648258,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "precip",
+        "ms": 14.600000001490116,
+        "submit": 3.5,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "ribbons",
+        "ms": 66.60000000149012,
+        "submit": 2.800000000745058,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "Sky,Ocean",
+        "ms": 149,
+        "submit": 0.3999999985098839,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "Ground,Rocks",
+        "ms": 200.80000000074506,
+        "submit": 0.5,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "none",
+        "ms": 5.899999998509884,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "scissor",
+        "ms": 49.69999999925494,
+        "submit": 1.3999999985098839,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "shadow",
+        "ms": 669.5,
+        "submit": 1,
+        "calls": 52,
+        "tris": 119002
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "all",
+        "ms": 509.0999999977648,
+        "submit": 0.6999999992549419,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "all",
+        "ms": 580.3000000007451,
+        "submit": 0.8000000007450581,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "shadow",
+        "ms": 533.4000000022352,
+        "submit": 1.300000000745058,
+        "calls": 52,
+        "tris": 119002
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "scissor",
+        "ms": 44.19999999925494,
+        "submit": 3,
+        "calls": 34,
+        "tris": 69252
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "none",
+        "ms": 2.100000001490116,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "Ground,Rocks",
+        "ms": 218.59999999776483,
+        "submit": 3.5,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "Sky,Ocean",
+        "ms": 144.10000000149012,
+        "submit": 1.699999999254942,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "ribbons",
+        "ms": 75.39999999850988,
+        "submit": 1.5,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "precip",
+        "ms": 4.599999997764826,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "Grass,Reeds",
+        "ms": 39.19999999925494,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "Wire,Frame",
+        "ms": 33.899999998509884,
+        "submit": 0.5,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "all",
+        "ms": 632.7999999970198,
+        "submit": 1,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "shadow",
+        "ms": 641.1000000014901,
+        "submit": 10,
+        "calls": 52,
+        "tris": 118918
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "scissor",
+        "ms": 144.60000000149012,
+        "submit": 2.2000000029802322,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "none",
+        "ms": 2.600000001490116,
+        "submit": 0.4000000022351742,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "Ground,Rocks",
+        "ms": 215.30000000074506,
+        "submit": 0.6000000014901161,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "Sky,Ocean",
+        "ms": 112.10000000149012,
+        "submit": 1.800000000745058,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "ribbons",
+        "ms": 74.19999999925494,
+        "submit": 0.5,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "precip",
+        "ms": 77.5,
+        "submit": 1.5,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "Grass,Reeds",
+        "ms": 44.899999998509884,
+        "submit": 0.3999999985098839,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "Wire,Frame",
+        "ms": 63.69999999925494,
+        "submit": 0.6000000014901161,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "Wire,Frame",
+        "ms": 28.300000000745058,
+        "submit": 0.5,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "Grass,Reeds",
+        "ms": 44.79999999701977,
+        "submit": 3.099999997764826,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "precip",
+        "ms": 80.80000000074506,
+        "submit": 0.8000000007450581,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "ribbons",
+        "ms": 73.39999999850988,
+        "submit": 0.6000000014901161,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "Sky,Ocean",
+        "ms": 112.10000000149012,
+        "submit": 0.19999999925494194,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "Ground,Rocks",
+        "ms": 220.80000000074506,
+        "submit": 0.6000000014901161,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "none",
+        "ms": 5.899999998509884,
+        "submit": 1,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "scissor",
+        "ms": 88.59999999776483,
+        "submit": 2.899999998509884,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "shadow",
+        "ms": 581.7999999970198,
+        "submit": 7.799999997019768,
+        "calls": 52,
+        "tris": 118918
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "all",
+        "ms": 601.5,
+        "submit": 3.899999998509884,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "all",
+        "ms": 578.1999999992549,
+        "submit": 3.199999999254942,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "shadow",
+        "ms": 602.9000000022352,
+        "submit": 1.6000000014901161,
+        "calls": 52,
+        "tris": 118918
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "scissor",
+        "ms": 94.09999999776483,
+        "submit": 0.8999999985098839,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "none",
+        "ms": 1.699999999254942,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "Ground,Rocks",
+        "ms": 203.5,
+        "submit": 1.699999999254942,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "Sky,Ocean",
+        "ms": 113.60000000149012,
+        "submit": 0.6000000014901161,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "ribbons",
+        "ms": 87.5,
+        "submit": 0.9000000022351742,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "precip",
+        "ms": 83.10000000149012,
+        "submit": 1.300000000745058,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "Grass,Reeds",
+        "ms": 42.69999999925494,
+        "submit": 0.6999999992549419,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "Wire,Frame",
+        "ms": 33.19999999925494,
+        "submit": 0.4000000022351742,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "Wire,Frame",
+        "ms": 39.19999999925494,
+        "submit": 3.600000001490116,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "Grass,Reeds",
+        "ms": 48.80000000074506,
+        "submit": 1.3999999985098839,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "precip",
+        "ms": 93.89999999850988,
+        "submit": 0.29999999701976776,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "ribbons",
+        "ms": 130.5,
+        "submit": 0.5,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "Sky,Ocean",
+        "ms": 131.10000000149012,
+        "submit": 0.5,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "Ground,Rocks",
+        "ms": 233.59999999776483,
+        "submit": 0.3999999985098839,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "none",
+        "ms": 2.600000001490116,
+        "submit": 0.8999999985098839,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "scissor",
+        "ms": 106.60000000149012,
+        "submit": 1.1000000014901161,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "shadow",
+        "ms": 809.2999999970198,
+        "submit": 1.2999999970197678,
+        "calls": 52,
+        "tris": 118918
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "all",
+        "ms": 696.5,
+        "submit": 0.9000000022351742,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "all",
+        "ms": 676.5,
+        "submit": 1.1000000014901161,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "shadow",
+        "ms": 721.1000000014901,
+        "submit": 1.699999999254942,
+        "calls": 52,
+        "tris": 118918
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "scissor",
+        "ms": 201.10000000149012,
+        "submit": 1.6000000014901161,
+        "calls": 34,
+        "tris": 71812
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "none",
+        "ms": 2.5,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "Ground,Rocks",
+        "ms": 264,
+        "submit": 0.5999999977648258,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "Sky,Ocean",
+        "ms": 174,
+        "submit": 1.5,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "ribbons",
+        "ms": 113.80000000074506,
+        "submit": 0.8999999985098839,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "precip",
+        "ms": 198.5,
+        "submit": 0.29999999701976776,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "Grass,Reeds",
+        "ms": 67.19999999925494,
+        "submit": 1.199999999254942,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "Wire,Frame",
+        "ms": 52.900000002235174,
+        "submit": 2.600000001490116,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "all",
+        "ms": 729,
+        "submit": 2.400000002235174,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "shadow",
+        "ms": 802.7000000029802,
+        "submit": 3.7000000029802322,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "scissor",
+        "ms": 145.30000000074506,
+        "submit": 1.300000000745058,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "none",
+        "ms": 1.6000000014901161,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "Ground,Rocks",
+        "ms": 212.90000000223517,
+        "submit": 0.9000000022351742,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "Sky,Ocean",
+        "ms": 143.10000000149012,
+        "submit": 0.3999999985098839,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "ribbons",
+        "ms": 77.40000000223517,
+        "submit": 0.4000000022351742,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "precip",
+        "ms": 70.5,
+        "submit": 0.30000000074505806,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "Grass,Reeds",
+        "ms": 47.899999998509884,
+        "submit": 2.099999997764826,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "Wire,Frame",
+        "ms": 35.899999998509884,
+        "submit": 0.8000000007450581,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "Wire,Frame",
+        "ms": 30.699999999254942,
+        "submit": 0.7999999970197678,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "Grass,Reeds",
+        "ms": 44,
+        "submit": 0.7000000029802322,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "precip",
+        "ms": 79.69999999925494,
+        "submit": 0.5,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "ribbons",
+        "ms": 91.19999999925494,
+        "submit": 1,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "Sky,Ocean",
+        "ms": 137.10000000149012,
+        "submit": 2.300000000745058,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "Ground,Rocks",
+        "ms": 249.79999999701977,
+        "submit": 2.7999999970197678,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "none",
+        "ms": 4.199999999254942,
+        "submit": 1.8999999985098839,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "scissor",
+        "ms": 230.80000000074506,
+        "submit": 1,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "shadow",
+        "ms": 724.1000000014901,
+        "submit": 1.1000000014901161,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "all",
+        "ms": 772.9000000022352,
+        "submit": 2.400000002235174,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "all",
+        "ms": 699.5,
+        "submit": 0.7999999970197678,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "shadow",
+        "ms": 679.3000000007451,
+        "submit": 1.199999999254942,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "scissor",
+        "ms": 112,
+        "submit": 1,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "none",
+        "ms": 5.800000000745058,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "Ground,Rocks",
+        "ms": 219.5,
+        "submit": 0.7000000029802322,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "Sky,Ocean",
+        "ms": 187.19999999925494,
+        "submit": 2.300000000745058,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "ribbons",
+        "ms": 64.80000000074506,
+        "submit": 0.5,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "precip",
+        "ms": 68.60000000149012,
+        "submit": 0.7000000029802322,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "Grass,Reeds",
+        "ms": 156.60000000149012,
+        "submit": 3.600000001490116,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "Wire,Frame",
+        "ms": 25.199999999254942,
+        "submit": 1.5999999977648258,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "Wire,Frame",
+        "ms": 45.80000000074506,
+        "submit": 1.5999999977648258,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "Grass,Reeds",
+        "ms": 56,
+        "submit": 0.3999999985098839,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "precip",
+        "ms": 80.59999999776483,
+        "submit": 0.19999999925494194,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "ribbons",
+        "ms": 115.89999999850988,
+        "submit": 0.3999999985098839,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "Sky,Ocean",
+        "ms": 223.40000000223517,
+        "submit": 0.5,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "Ground,Rocks",
+        "ms": 321.1000000014901,
+        "submit": 3.100000001490116,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "none",
+        "ms": 3.099999997764826,
+        "submit": 0.29999999701976776,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "scissor",
+        "ms": 106.60000000149012,
+        "submit": 4.199999999254942,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "shadow",
+        "ms": 844.1999999992549,
+        "submit": 1.199999999254942,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "all",
+        "ms": 852.8000000007451,
+        "submit": 7.199999999254942,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "all",
+        "ms": 705.0999999977648,
+        "submit": 2.099999997764826,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "shadow",
+        "ms": 801.8000000007451,
+        "submit": 2,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "scissor",
+        "ms": 101.80000000074506,
+        "submit": 4.399999998509884,
+        "calls": 35,
+        "tris": 73745
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "none",
+        "ms": 5.399999998509884,
+        "submit": 0.5999999977648258,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "Ground,Rocks",
+        "ms": 265.80000000074506,
+        "submit": 0.3999999985098839,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "Sky,Ocean",
+        "ms": 192.5,
+        "submit": 0.29999999701976776,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "ribbons",
+        "ms": 91.89999999850988,
+        "submit": 0.5,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "precip",
+        "ms": 87.90000000223517,
+        "submit": 1,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "Grass,Reeds",
+        "ms": 72,
+        "submit": 0.6000000014901161,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "Wire,Frame",
+        "ms": 49.79999999701977,
+        "submit": 0.3999999985098839,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "all",
+        "ms": 568.0999999977648,
+        "submit": 3.199999999254942,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "shadow",
+        "ms": 553.0999999977648,
+        "submit": 6.099999997764826,
+        "calls": 51,
+        "tris": 121691
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "scissor",
+        "ms": 54.900000002235174,
+        "submit": 0.6000000014901161,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "none",
+        "ms": 2.900000002235174,
+        "submit": 1.1000000014901161,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "Ground,Rocks",
+        "ms": 211.19999999925494,
+        "submit": 0.7999999970197678,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "Sky,Ocean",
+        "ms": 145.69999999925494,
+        "submit": 1.800000000745058,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "ribbons",
+        "ms": 70.79999999701977,
+        "submit": 0.5,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "precip",
+        "ms": 3.899999998509884,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "Grass,Reeds",
+        "ms": 48,
+        "submit": 0.3999999985098839,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "Wire,Frame",
+        "ms": 43.80000000074506,
+        "submit": 0.3999999985098839,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "Wire,Frame",
+        "ms": 33.69999999925494,
+        "submit": 0.30000000074505806,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "Grass,Reeds",
+        "ms": 49.600000001490116,
+        "submit": 0.30000000074505806,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "precip",
+        "ms": 5.199999999254942,
+        "submit": 1.1000000014901161,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "ribbons",
+        "ms": 67.60000000149012,
+        "submit": 0.4000000022351742,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "Sky,Ocean",
+        "ms": 143.30000000074506,
+        "submit": 3.100000001490116,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "Ground,Rocks",
+        "ms": 202.30000000074506,
+        "submit": 0.5,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "none",
+        "ms": 3.900000002235174,
+        "submit": 0.10000000149011612,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "scissor",
+        "ms": 40.900000002235174,
+        "submit": 1.300000000745058,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "shadow",
+        "ms": 540,
+        "submit": 0.7999999970197678,
+        "calls": 51,
+        "tris": 121691
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "all",
+        "ms": 496.3999999985099,
+        "submit": 0.8000000007450581,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "all",
+        "ms": 500.8999999985099,
+        "submit": 0.6000000014901161,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "shadow",
+        "ms": 543,
+        "submit": 2.399999998509884,
+        "calls": 51,
+        "tris": 121691
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "scissor",
+        "ms": 48.19999999925494,
+        "submit": 0.6000000014901161,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "none",
+        "ms": 3.800000000745058,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "Ground,Rocks",
+        "ms": 195.89999999850988,
+        "submit": 0.29999999701976776,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "Sky,Ocean",
+        "ms": 140.09999999776483,
+        "submit": 0.19999999925494194,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "ribbons",
+        "ms": 71.60000000149012,
+        "submit": 0.6000000014901161,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "precip",
+        "ms": 5.5,
+        "submit": 0.4000000022351742,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "Grass,Reeds",
+        "ms": 41.899999998509884,
+        "submit": 0.3999999985098839,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "Wire,Frame",
+        "ms": 31.5,
+        "submit": 0.4000000022351742,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "Wire,Frame",
+        "ms": 29.699999999254942,
+        "submit": 0.30000000074505806,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "Grass,Reeds",
+        "ms": 44.600000001490116,
+        "submit": 1.1000000014901161,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "precip",
+        "ms": 2.899999998509884,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "ribbons",
+        "ms": 77.90000000223517,
+        "submit": 0.4000000022351742,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "Sky,Ocean",
+        "ms": 146.10000000149012,
+        "submit": 0.30000000074505806,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "Ground,Rocks",
+        "ms": 202.19999999925494,
+        "submit": 0.6000000014901161,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "none",
+        "ms": 7.100000001490116,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "scissor",
+        "ms": 53.5,
+        "submit": 2.599999997764826,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "shadow",
+        "ms": 623.0999999977648,
+        "submit": 0.7999999970197678,
+        "calls": 51,
+        "tris": 121691
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "all",
+        "ms": 530.6999999992549,
+        "submit": 1,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "all",
+        "ms": 522.3000000007451,
+        "submit": 0.9000000022351742,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "shadow",
+        "ms": 555.6999999992549,
+        "submit": 2.5,
+        "calls": 51,
+        "tris": 121691
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "scissor",
+        "ms": 44,
+        "submit": 0.6000000014901161,
+        "calls": 33,
+        "tris": 70444
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "none",
+        "ms": 7.5,
+        "submit": 2.400000002235174,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "Ground,Rocks",
+        "ms": 194.90000000223517,
+        "submit": 1.300000000745058,
+        "calls": 6,
+        "tris": 6976
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "Sky,Ocean",
+        "ms": 146.40000000223517,
+        "submit": 1.7000000029802322,
+        "calls": 2,
+        "tris": 3936
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "ribbons",
+        "ms": 100.40000000223517,
+        "submit": 1.5,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "precip",
+        "ms": 2.600000001490116,
+        "submit": 0.4000000022351742,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "Grass,Reeds",
+        "ms": 41.69999999925494,
+        "submit": 0.4000000022351742,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "Wire,Frame",
+        "ms": 31,
+        "submit": 1.6000000014901161,
+        "calls": 3,
+        "tris": 16389
+      }
+    ]
+  },
+  "after": {
+    "tag": "v1.9.0",
+    "firstDrawMs": [
+      3125.900000002235,
+      372.3999999985099,
+      324.30000000074506,
+      343.9000000022352
+    ],
+    "samples": [
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "all",
+        "ms": 311.6000000014901,
+        "submit": 1.5,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "shadow",
+        "ms": 341.79999999701977,
+        "submit": 4.199999999254942,
+        "calls": 50,
+        "tris": 114894
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "scissor",
+        "ms": 63.30000000074506,
+        "submit": 5.5,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "none",
+        "ms": 3.100000001490116,
+        "submit": 1.199999999254942,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "Ground,Rocks",
+        "ms": 170.89999999850988,
+        "submit": 1.6000000014901161,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "Sky,Ocean",
+        "ms": 116.10000000149012,
+        "submit": 3.699999999254942,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "ribbons",
+        "ms": 69.09999999776483,
+        "submit": 1.199999999254942,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "precip",
+        "ms": 4.5,
+        "submit": 0.5,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "Grass,Reeds",
+        "ms": 56.29999999701977,
+        "submit": 1,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 0,
+        "pass": "Wire,Frame",
+        "ms": 86.59999999776483,
+        "submit": 3.399999998509884,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "Wire,Frame",
+        "ms": 30.300000000745058,
+        "submit": 0.6000000014901161,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "Grass,Reeds",
+        "ms": 42.20000000298023,
+        "submit": 0.8000000007450581,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "precip",
+        "ms": 4.600000001490116,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "ribbons",
+        "ms": 70.69999999925494,
+        "submit": 0.5,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "Sky,Ocean",
+        "ms": 80.69999999925494,
+        "submit": 0.5,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "Ground,Rocks",
+        "ms": 76.19999999925494,
+        "submit": 0.8000000007450581,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "none",
+        "ms": 4,
+        "submit": 0.6999999992549419,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "scissor",
+        "ms": 41.099999997764826,
+        "submit": 2.899999998509884,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "shadow",
+        "ms": 356.19999999925494,
+        "submit": 13.300000000745058,
+        "calls": 50,
+        "tris": 114894
+      },
+      {
+        "mode": 6,
+        "round": 1,
+        "pass": "all",
+        "ms": 314.5,
+        "submit": 5.199999999254942,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "all",
+        "ms": 297.80000000074506,
+        "submit": 2.800000000745058,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "shadow",
+        "ms": 357.29999999701977,
+        "submit": 1.7999999970197678,
+        "calls": 50,
+        "tris": 114894
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "scissor",
+        "ms": 48.099999997764826,
+        "submit": 3.800000000745058,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "none",
+        "ms": 5.800000000745058,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "Ground,Rocks",
+        "ms": 71.19999999925494,
+        "submit": 0.6000000014901161,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "Sky,Ocean",
+        "ms": 71.5,
+        "submit": 1.6000000014901161,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "ribbons",
+        "ms": 73.59999999776483,
+        "submit": 1.5,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "precip",
+        "ms": 1.6000000014901161,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "Grass,Reeds",
+        "ms": 37,
+        "submit": 1.5999999977648258,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 2,
+        "pass": "Wire,Frame",
+        "ms": 31.5,
+        "submit": 0.6999999992549419,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "Wire,Frame",
+        "ms": 74,
+        "submit": 2,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "Grass,Reeds",
+        "ms": 35.80000000074506,
+        "submit": 3.400000002235174,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "precip",
+        "ms": 4.399999998509884,
+        "submit": 1.8999999985098839,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "ribbons",
+        "ms": 69.39999999850988,
+        "submit": 4.099999997764826,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "Sky,Ocean",
+        "ms": 80,
+        "submit": 1.199999999254942,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "Ground,Rocks",
+        "ms": 74.39999999850988,
+        "submit": 3.099999997764826,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "none",
+        "ms": 8.599999997764826,
+        "submit": 1.800000000745058,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "scissor",
+        "ms": 44.600000001490116,
+        "submit": 1.800000000745058,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "shadow",
+        "ms": 358.5,
+        "submit": 3.300000000745058,
+        "calls": 50,
+        "tris": 114894
+      },
+      {
+        "mode": 6,
+        "round": 3,
+        "pass": "all",
+        "ms": 286,
+        "submit": 3.699999999254942,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "all",
+        "ms": 303.3999999985099,
+        "submit": 1.800000000745058,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "shadow",
+        "ms": 345.5,
+        "submit": 0.9000000022351742,
+        "calls": 50,
+        "tris": 114894
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "scissor",
+        "ms": 43.80000000074506,
+        "submit": 1,
+        "calls": 32,
+        "tris": 65144
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "none",
+        "ms": 1.699999999254942,
+        "submit": 0.29999999701976776,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "Ground,Rocks",
+        "ms": 73.60000000149012,
+        "submit": 1,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "Sky,Ocean",
+        "ms": 80,
+        "submit": 2.699999999254942,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "ribbons",
+        "ms": 65.19999999925494,
+        "submit": 2.699999999254942,
+        "calls": 16,
+        "tris": 32701
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "precip",
+        "ms": 3.800000000745058,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "Grass,Reeds",
+        "ms": 31.100000001490116,
+        "submit": 3.100000001490116,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 6,
+        "round": 4,
+        "pass": "Wire,Frame",
+        "ms": 26.200000002980232,
+        "submit": 0.5,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "all",
+        "ms": 267.19999999925494,
+        "submit": 0.8000000007450581,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "shadow",
+        "ms": 334,
+        "submit": 4.199999999254942,
+        "calls": 50,
+        "tris": 114810
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "scissor",
+        "ms": 40.19999999925494,
+        "submit": 4,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "none",
+        "ms": 4.199999999254942,
+        "submit": 0.10000000149011612,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "Ground,Rocks",
+        "ms": 66.69999999925494,
+        "submit": 1,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "Sky,Ocean",
+        "ms": 72.20000000298023,
+        "submit": 0.4000000022351742,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "ribbons",
+        "ms": 74.39999999850988,
+        "submit": 1.3999999985098839,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "precip",
+        "ms": 4.5,
+        "submit": 2.100000001490116,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "Grass,Reeds",
+        "ms": 26.300000000745058,
+        "submit": 0.4000000022351742,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 0,
+        "pass": "Wire,Frame",
+        "ms": 32.80000000074506,
+        "submit": 3.199999999254942,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "Wire,Frame",
+        "ms": 45.20000000298023,
+        "submit": 1.5,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "Grass,Reeds",
+        "ms": 34,
+        "submit": 1,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "precip",
+        "ms": 9.400000002235174,
+        "submit": 0.4000000022351742,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "ribbons",
+        "ms": 67.59999999776483,
+        "submit": 0.5999999977648258,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "Sky,Ocean",
+        "ms": 65.39999999850988,
+        "submit": 0.30000000074505806,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "Ground,Rocks",
+        "ms": 81.90000000223517,
+        "submit": 1.800000000745058,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "none",
+        "ms": 4.100000001490116,
+        "submit": 0.4000000022351742,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "scissor",
+        "ms": 42,
+        "submit": 1.6000000014901161,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "shadow",
+        "ms": 316.19999999925494,
+        "submit": 1.1000000014901161,
+        "calls": 50,
+        "tris": 114810
+      },
+      {
+        "mode": 7,
+        "round": 1,
+        "pass": "all",
+        "ms": 289.0999999977648,
+        "submit": 2.699999999254942,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "all",
+        "ms": 294.20000000298023,
+        "submit": 0.7000000029802322,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "shadow",
+        "ms": 351.30000000074506,
+        "submit": 3.300000000745058,
+        "calls": 50,
+        "tris": 114810
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "scissor",
+        "ms": 41.599999997764826,
+        "submit": 1.3999999985098839,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "none",
+        "ms": 4.199999999254942,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "Ground,Rocks",
+        "ms": 69.69999999925494,
+        "submit": 0.29999999701976776,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "Sky,Ocean",
+        "ms": 71.20000000298023,
+        "submit": 0.30000000074505806,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "ribbons",
+        "ms": 68,
+        "submit": 0.5,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "precip",
+        "ms": 9.5,
+        "submit": 0.19999999925494194,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "Grass,Reeds",
+        "ms": 37.100000001490116,
+        "submit": 2.100000001490116,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 2,
+        "pass": "Wire,Frame",
+        "ms": 38.600000001490116,
+        "submit": 0.30000000074505806,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "Wire,Frame",
+        "ms": 40.69999999925494,
+        "submit": 0.4000000022351742,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "Grass,Reeds",
+        "ms": 29.300000000745058,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "precip",
+        "ms": 3.100000001490116,
+        "submit": 0.30000000074505806,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "ribbons",
+        "ms": 70.60000000149012,
+        "submit": 3.5,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "Sky,Ocean",
+        "ms": 69.29999999701977,
+        "submit": 0.19999999925494194,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "Ground,Rocks",
+        "ms": 68.19999999925494,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "none",
+        "ms": 5.199999999254942,
+        "submit": 1.199999999254942,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "scissor",
+        "ms": 43.70000000298023,
+        "submit": 0.9000000022351742,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "shadow",
+        "ms": 323.9000000022352,
+        "submit": 3.100000001490116,
+        "calls": 50,
+        "tris": 114810
+      },
+      {
+        "mode": 7,
+        "round": 3,
+        "pass": "all",
+        "ms": 318.29999999701977,
+        "submit": 1,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "all",
+        "ms": 350.9000000022352,
+        "submit": 2.300000000745058,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "shadow",
+        "ms": 383.8999999985099,
+        "submit": 0.8000000007450581,
+        "calls": 50,
+        "tris": 114810
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "scissor",
+        "ms": 46.599999997764826,
+        "submit": 0.8000000007450581,
+        "calls": 32,
+        "tris": 67704
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "none",
+        "ms": 4.100000001490116,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "Ground,Rocks",
+        "ms": 82.10000000149012,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "Sky,Ocean",
+        "ms": 64.30000000074506,
+        "submit": 0.30000000074505806,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "ribbons",
+        "ms": 64.39999999850988,
+        "submit": 1.300000000745058,
+        "calls": 16,
+        "tris": 30461
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "precip",
+        "ms": 15.899999998509884,
+        "submit": 0.3999999985098839,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "Grass,Reeds",
+        "ms": 38.900000002235174,
+        "submit": 2,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 7,
+        "round": 4,
+        "pass": "Wire,Frame",
+        "ms": 31.199999999254942,
+        "submit": 0.6000000014901161,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "all",
+        "ms": 351.8999999985099,
+        "submit": 1.5,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "shadow",
+        "ms": 349.19999999925494,
+        "submit": 1.3999999985098839,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "scissor",
+        "ms": 48.399999998509884,
+        "submit": 3.100000001490116,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "none",
+        "ms": 3.199999999254942,
+        "submit": 0.09999999776482582,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "Ground,Rocks",
+        "ms": 94.70000000298023,
+        "submit": 0.7000000029802322,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "Sky,Ocean",
+        "ms": 77.60000000149012,
+        "submit": 1.7000000029802322,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "ribbons",
+        "ms": 82.90000000223517,
+        "submit": 1.4000000022351742,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "precip",
+        "ms": 7.699999999254942,
+        "submit": 0.6999999992549419,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "Grass,Reeds",
+        "ms": 37.400000002235174,
+        "submit": 2.7000000029802322,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 0,
+        "pass": "Wire,Frame",
+        "ms": 30.699999999254942,
+        "submit": 0.6000000014901161,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "Wire,Frame",
+        "ms": 29.300000000745058,
+        "submit": 0.3999999985098839,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "Grass,Reeds",
+        "ms": 31.899999998509884,
+        "submit": 0.6999999992549419,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "precip",
+        "ms": 6.899999998509884,
+        "submit": 0.30000000074505806,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "ribbons",
+        "ms": 63.599999997764826,
+        "submit": 0.5,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "Sky,Ocean",
+        "ms": 84.10000000149012,
+        "submit": 2.300000000745058,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "Ground,Rocks",
+        "ms": 99.19999999925494,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "none",
+        "ms": 7.5,
+        "submit": 3.400000002235174,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "scissor",
+        "ms": 56,
+        "submit": 3.7999999970197678,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "shadow",
+        "ms": 334.19999999925494,
+        "submit": 3,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 1,
+        "pass": "all",
+        "ms": 359.5999999977648,
+        "submit": 8.5,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "all",
+        "ms": 334.8999999985099,
+        "submit": 1,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "shadow",
+        "ms": 340.1000000014901,
+        "submit": 1.199999999254942,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "scissor",
+        "ms": 44,
+        "submit": 1.6000000014901161,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "none",
+        "ms": 3.5,
+        "submit": 0.6999999992549419,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "Ground,Rocks",
+        "ms": 93.60000000149012,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "Sky,Ocean",
+        "ms": 74.5,
+        "submit": 0.5,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "ribbons",
+        "ms": 96.30000000074506,
+        "submit": 0.5999999977648258,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "precip",
+        "ms": 13.5,
+        "submit": 2.7000000029802322,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "Grass,Reeds",
+        "ms": 104.89999999850988,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 2,
+        "pass": "Wire,Frame",
+        "ms": 35.70000000298023,
+        "submit": 2.5,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "Wire,Frame",
+        "ms": 43,
+        "submit": 0.6000000014901161,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "Grass,Reeds",
+        "ms": 41.900000002235174,
+        "submit": 1.6000000014901161,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "precip",
+        "ms": 6.100000001490116,
+        "submit": 0.3999999985098839,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "ribbons",
+        "ms": 79.10000000149012,
+        "submit": 0.6000000014901161,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "Sky,Ocean",
+        "ms": 87.80000000074506,
+        "submit": 0.3999999985098839,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "Ground,Rocks",
+        "ms": 134.89999999850988,
+        "submit": 0.5999999977648258,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "none",
+        "ms": 8,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "scissor",
+        "ms": 45.399999998509884,
+        "submit": 2.5,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "shadow",
+        "ms": 372.20000000298023,
+        "submit": 1,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 3,
+        "pass": "all",
+        "ms": 379.69999999925494,
+        "submit": 2.599999997764826,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "all",
+        "ms": 376.3999999985099,
+        "submit": 1,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "shadow",
+        "ms": 351.1000000014901,
+        "submit": 1.800000000745058,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "scissor",
+        "ms": 43.80000000074506,
+        "submit": 0.8000000007450581,
+        "calls": 33,
+        "tris": 69637
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "none",
+        "ms": 3.300000000745058,
+        "submit": 0.30000000074505806,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "Ground,Rocks",
+        "ms": 96,
+        "submit": 0.3999999985098839,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "Sky,Ocean",
+        "ms": 78.59999999776483,
+        "submit": 0.3999999985098839,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "ribbons",
+        "ms": 69.5,
+        "submit": 1.3999999985098839,
+        "calls": 17,
+        "tris": 33080
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "precip",
+        "ms": 8.5,
+        "submit": 0.30000000074505806,
+        "calls": 1,
+        "tris": 4800
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "Grass,Reeds",
+        "ms": 26.699999999254942,
+        "submit": 0.3999999985098839,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 5,
+        "round": 4,
+        "pass": "Wire,Frame",
+        "ms": 41.20000000298023,
+        "submit": 0.8000000007450581,
+        "calls": 3,
+        "tris": 15703
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "all",
+        "ms": 407.19999999925494,
+        "submit": 2.399999998509884,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "shadow",
+        "ms": 379.1000000014901,
+        "submit": 5.100000001490116,
+        "calls": 49,
+        "tris": 117583
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "scissor",
+        "ms": 52.80000000074506,
+        "submit": 4.399999998509884,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "none",
+        "ms": 5.5,
+        "submit": 2,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "Ground,Rocks",
+        "ms": 70.60000000149012,
+        "submit": 1.300000000745058,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "Sky,Ocean",
+        "ms": 73.5,
+        "submit": 0.5,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "ribbons",
+        "ms": 73.60000000149012,
+        "submit": 0.3999999985098839,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "precip",
+        "ms": 2.599999997764826,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "Grass,Reeds",
+        "ms": 37.5,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 0,
+        "pass": "Wire,Frame",
+        "ms": 24.399999998509884,
+        "submit": 1.3999999985098839,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "Wire,Frame",
+        "ms": 31.399999998509884,
+        "submit": 0.3999999985098839,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "Grass,Reeds",
+        "ms": 32.400000002235174,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "precip",
+        "ms": 4.199999999254942,
+        "submit": 1.1000000014901161,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "ribbons",
+        "ms": 71.19999999925494,
+        "submit": 0.3999999985098839,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "Sky,Ocean",
+        "ms": 76.5,
+        "submit": 1,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "Ground,Rocks",
+        "ms": 69.40000000223517,
+        "submit": 2,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "none",
+        "ms": 2.600000001490116,
+        "submit": 0.6000000014901161,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "scissor",
+        "ms": 40.100000001490116,
+        "submit": 0.9000000022351742,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "shadow",
+        "ms": 346.1000000014901,
+        "submit": 3.399999998509884,
+        "calls": 49,
+        "tris": 117583
+      },
+      {
+        "mode": 1,
+        "round": 1,
+        "pass": "all",
+        "ms": 305.30000000074506,
+        "submit": 0.9000000022351742,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "all",
+        "ms": 350.9000000022352,
+        "submit": 4.100000001490116,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "shadow",
+        "ms": 360.19999999925494,
+        "submit": 2.899999998509884,
+        "calls": 49,
+        "tris": 117583
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "scissor",
+        "ms": 47.80000000074506,
+        "submit": 0.9000000022351742,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "none",
+        "ms": 3.599999997764826,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "Ground,Rocks",
+        "ms": 65.60000000149012,
+        "submit": 0.8000000007450581,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "Sky,Ocean",
+        "ms": 75.30000000074506,
+        "submit": 0.3999999985098839,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "ribbons",
+        "ms": 75.79999999701977,
+        "submit": 0.5,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "precip",
+        "ms": 3.100000001490116,
+        "submit": 0.20000000298023224,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "Grass,Reeds",
+        "ms": 32.70000000298023,
+        "submit": 0.20000000298023224,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 2,
+        "pass": "Wire,Frame",
+        "ms": 35.900000002235174,
+        "submit": 0.6000000014901161,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "Wire,Frame",
+        "ms": 28.199999999254942,
+        "submit": 0.5,
+        "calls": 3,
+        "tris": 16389
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "Grass,Reeds",
+        "ms": 29.5,
+        "submit": 1.5,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "precip",
+        "ms": 3.599999997764826,
+        "submit": 0.8999999985098839,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "ribbons",
+        "ms": 63.899999998509884,
+        "submit": 1.1000000014901161,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "Sky,Ocean",
+        "ms": 78.30000000074506,
+        "submit": 0.3999999985098839,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "Ground,Rocks",
+        "ms": 86.10000000149012,
+        "submit": 0.4000000022351742,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "none",
+        "ms": 6.699999999254942,
+        "submit": 0.19999999925494194,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "scissor",
+        "ms": 56.599999997764826,
+        "submit": 1.0999999977648258,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "shadow",
+        "ms": 346.80000000074506,
+        "submit": 1.800000000745058,
+        "calls": 49,
+        "tris": 117583
+      },
+      {
+        "mode": 1,
+        "round": 3,
+        "pass": "all",
+        "ms": 319.1000000014901,
+        "submit": 6.100000001490116,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "all",
+        "ms": 293.5,
+        "submit": 2.399999998509884,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "shadow",
+        "ms": 352.80000000074506,
+        "submit": 0.8000000007450581,
+        "calls": 49,
+        "tris": 117583
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "scissor",
+        "ms": 34.80000000074506,
+        "submit": 2.800000000745058,
+        "calls": 31,
+        "tris": 66336
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "none",
+        "ms": 5.800000000745058,
+        "submit": 0.6999999992549419,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "Ground,Rocks",
+        "ms": 90,
+        "submit": 0.5,
+        "calls": 4,
+        "tris": 3916
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "Sky,Ocean",
+        "ms": 82.19999999925494,
+        "submit": 0.5,
+        "calls": 2,
+        "tris": 2888
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "ribbons",
+        "ms": 88.69999999925494,
+        "submit": 0.6999999992549419,
+        "calls": 16,
+        "tris": 33893
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "precip",
+        "ms": 6.099999997764826,
+        "submit": 3.199999999254942,
+        "calls": 0,
+        "tris": 0
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "Grass,Reeds",
+        "ms": 34.19999999925494,
+        "submit": 1.800000000745058,
+        "calls": 4,
+        "tris": 9226
+      },
+      {
+        "mode": 1,
+        "round": 4,
+        "pass": "Wire,Frame",
+        "ms": 47.5,
+        "submit": 0.5,
+        "calls": 3,
+        "tris": 16389
+      }
+    ]
+  },
+  "rgb": [
+    {
+      "name": "1-Sky_Winter_sky.png",
+      "pixels": 70224,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "1-precip.png",
+      "pixels": 200032,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "1-ribbons.png",
+      "pixels": 200032,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "1.png",
+      "pixels": 200032,
+      "changed": 5320,
+      "max": 1,
+      "mean": 0.00912354023356263
+    },
+    {
+      "name": "5-Sky_Winter_sky.png",
+      "pixels": 70224,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "5-precip.png",
+      "pixels": 200032,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "5-ribbons.png",
+      "pixels": 200032,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "5.png",
+      "pixels": 200032,
+      "changed": 1727,
+      "max": 1,
+      "mean": 0.002904535274356103
+    },
+    {
+      "name": "6-Sky_Winter_sky.png",
+      "pixels": 70224,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "6-precip.png",
+      "pixels": 200032,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "6-ribbons.png",
+      "pixels": 200032,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "6.png",
+      "pixels": 200032,
+      "changed": 1280,
+      "max": 1,
+      "mean": 0.0021446568549032155
+    },
+    {
+      "name": "7-Sky_Winter_sky.png",
+      "pixels": 70224,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "7-precip.png",
+      "pixels": 200032,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "7-ribbons.png",
+      "pixels": 200032,
+      "changed": 0,
+      "max": 0,
+      "mean": 0
+    },
+    {
+      "name": "7.png",
+      "pixels": 200032,
+      "changed": 1539,
+      "max": 1,
+      "mean": 0.002581253666080094
+    }
+  ]
+}
