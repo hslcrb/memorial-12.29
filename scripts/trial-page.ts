@@ -2,8 +2,11 @@
 import { chromium } from "playwright";
 import { existsSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { parseArgs } from "node:util";
 import { preview } from "./preview.ts";
-import { readPhoneReport } from "./phone-report.ts";
+import { choosePhoneWalk, readPhoneReport } from "./phone-report.ts";
+const { values } = parseArgs({ options: { repeat: { type: "boolean" } } });
+const repeat = !!values.repeat;
 const site = await preview();
 const browser = await chromium.launch({
   executablePath:
@@ -58,16 +61,20 @@ try {
       await response.text(),
       /<button[^>]*class="phone-start"[^>]*disabled/,
     );
+    await choosePhoneWalk(page, repeat);
     await shot("intro");
     await page.getByRole("button", { name: "측정 시작" }).tap();
     await page.locator("canvas[data-ready]").waitFor();
     assert.equal(await page.locator("#place").getAttribute("data-level"), "2");
     await page.keyboard.press("n");
     assert.equal(await page.locator("dialog[open]").count(), 0);
-    const file = await readPhoneReport(page);
+    const file = await readPhoneReport(page, repeat);
     console.log(JSON.stringify({ mode: "software Chromium touch", ...file }));
-    assert.equal(await page.locator(".phone-overview tbody tr").count(), 3);
-    assert.equal(await page.locator("details").count(), 3);
+    assert.equal(
+      await page.locator(".phone-overview tbody tr").count(),
+      file.runs.length,
+    );
+    assert.equal(await page.locator("details").count(), file.runs.length);
     await shot("overview");
     for (const summary of await page.locator("summary").all())
       await summary.click();
@@ -80,7 +87,10 @@ try {
     const summary = await page.locator("main").innerText();
     console.log(summary);
     assert.match(summary, /576장/);
-    assert.match(summary, /갈 때 [1-9]\d*회 · 올 때 [1-9]\d*회/);
+    assert.equal(
+      summary.match(/갈 때 [1-9]\d*회 · 올 때 [1-9]\d*회/g)?.length,
+      file.runs.length,
+    );
     assert.ok(
       await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     );

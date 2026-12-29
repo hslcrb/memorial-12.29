@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import assert from "node:assert/strict";
 import { CAPACITY } from "../src/slots.ts";
 import { trialFixture } from "../src/trial.ts";
-import { readPhoneReport } from "./phone-report.ts";
+import { choosePhoneWalk, readPhoneReport } from "./phone-report.ts";
 import type { PoseRequest } from "../src/simulation.ts";
 import { preview } from "./preview.ts";
 
@@ -14,12 +14,15 @@ const { values } = parseArgs({
   options: {
     serial: { type: "string" },
     all: { type: "boolean" },
+    repeat: { type: "boolean" },
     software: { type: "boolean" },
     low: { type: "boolean" },
     seconds: { type: "string", default: "18" },
   },
 });
 const software = !!values.software;
+const repeat = !!values.repeat;
+assert.ok(!repeat || values.all, "--repeat requires --all");
 const seconds = Number(values.seconds);
 assert.ok(
   Number.isFinite(seconds) && seconds >= 1 && seconds <= 120,
@@ -198,7 +201,10 @@ async function measure(page: Page, url: string) {
   await page.goto(values.all ? url + "/development/phone/" : url, {
     timeout: 120000,
   });
-  if (values.all) await page.getByRole("button", { name: "측정 시작" }).click();
+  if (values.all) {
+    await choosePhoneWalk(page, repeat);
+    await page.getByRole("button", { name: "측정 시작" }).click();
+  }
   await page.locator("#place[data-ready]").waitFor({ timeout: 180000 });
   const info = await page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>("#place")!;
@@ -220,7 +226,7 @@ async function measure(page: Page, url: string) {
   }
   assert.ok(info.touch > 0);
   if (values.all) {
-    const result = await readPhoneReport(page);
+    const result = await readPhoneReport(page, repeat);
     assert.deepEqual(errors, []);
     console.log(
       JSON.stringify(
@@ -420,7 +426,10 @@ try {
   const stop = () => interrupted.abort(Error("Phone walk interrupted"));
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
-  const timer = setTimeout(stop, (values.all ? 900 : 300 + seconds * 3) * 1000);
+  const timer = setTimeout(
+    stop,
+    (values.all ? 300 + 600 * (repeat ? 3 : 1) : 300 + seconds * 3) * 1000,
+  );
   try {
     await Promise.race([
       measure(page, server.url),
