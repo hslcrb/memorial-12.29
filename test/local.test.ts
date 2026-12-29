@@ -1,32 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createServer, preview } from "vite";
-
-test("개발 서버와 빌드 미리보기에서 같은 리본 API를 독립된 메모리 DB로 실행한다", async (t) => {
-  const previous = process.env.MEMORIAL_DB;
-  process.env.MEMORIAL_DB = ":memory:";
-  t.after(() => {
-    if (previous === undefined) delete process.env.MEMORIAL_DB;
-    else process.env.MEMORIAL_DB = previous;
-  });
-
-  const local = { host: "127.0.0.1", port: 0 };
-  const config = {
-    logLevel: "silent",
-    server: { ...local, watch: null, hmr: false },
-    preview: local,
-    optimizeDeps: { noDiscovery: true },
-  };
-  for (const start of [createServer, preview]) {
-    await t.test(start.name, async (t) => {
-      const server = await start(config);
+import { preview } from "../scripts/preview.ts";
+import { localServer } from "../worker/local.ts";
+test("개발 서버와 Next 정적 미리보기에서 같은 리본 API를 독립된 메모리 DB로 실행한다", async (t) => {
+  for (const start of [
+    () =>
+      localServer((_, res) => {
+        res.end("next dev");
+      }),
+    () => preview(),
+  ]) {
+    await t.test("loopback", async (t) => {
+      const server = await start();
       t.after(() => server.close());
-      if (start === createServer) await server.listen();
-
-      const origin = "http://127.0.0.1:" + server.httpServer.address().port;
+      const origin = server.url;
       const url = origin + "/api/ribbons";
       const read = () => fetch(url + "?from=-1&to=1");
-      const post = (body, source = origin) =>
+      const post = (body: string, source = origin) =>
         fetch(url, {
           method: "POST",
           headers: { Origin: source, "Content-Type": "application/json" },
