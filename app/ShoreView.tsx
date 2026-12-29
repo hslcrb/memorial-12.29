@@ -1,3 +1,4 @@
+import { skies } from "../src/season.ts";
 import { repository } from "./repository";
 import { SKY } from "../src/slots.ts";
 import {
@@ -134,11 +135,9 @@ export default function ShoreView() {
             <summary>날씨와 움직임</summary>
             <select aria-label="날씨" id="weather">
               <option>흐르는 시간</option>
-              <option>늦은 오후</option>
-              <option>여명</option>
-              <option>푸른 하늘</option>
-              <option>눈</option>
-              <option>비</option>
+              {skies.map((sky) => (
+                <option key={sky}>{sky}</option>
+              ))}
             </select>
             <label>
               <input type="checkbox" id="still" /> 움직임 줄이기

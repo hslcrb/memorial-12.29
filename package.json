@@ -1,6 +1,6 @@
 {
   "name": "memorial-1229",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "test": "node --import tsx --test test/*.test.ts",
     "build": "tsx scripts/prepare.ts && next build --webpack && tsx scripts/pack.ts && tsx scripts/worker.ts",
     "preview": "tsx scripts/preview.ts",
-    "art": "blender -b -t 3 --python-exit-code 1 -P art/coast.py && blender -b -t 3 --python-exit-code 1 -P art/air.py && blender -b -t 1 --python-exit-code 1 -P art/marker.py",
+    "art": "blender -b -t 3 --python-exit-code 1 -P art/coast.py && blender -b -t 3 --python-exit-code 1 -P art/air.py && blender -b -t 1 --python-exit-code 1 -P art/marker.py && blender -b -t 2 --python-exit-code 1 -P art/milky.py",
     "check:browser": "node scripts/browser.ts",
     "check:notice": "node scripts/notice.ts",
     "check:shared": "node scripts/same-shore.ts",
