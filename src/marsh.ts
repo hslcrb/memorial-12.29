@@ -145,8 +145,33 @@ function patches(geometry: T.BufferGeometry, name: string) {
   const cells = new Map<number, { box: T.Box3; ids: number[]; flex: number }>();
   const point = new T.Vector3();
   const fence = name === "Frame" || name === "Wire";
+  // Compact Ground and Rocks never cast shadows. The opaque 430 × 155 m
+  // base in shore.ts starts at z = -1.5 and its top is at y = -.22.
+  // For every eye (h, d), the ray to (y, z) crosses that top at
+  // d - (d - z) * (h + .22) / (h - y). Its minimum occurs at h = 1.65,
+  // d = .62, including walking, replay bob, reading and marker views.
+  // Leave 10 cm at the edge and 8 cm of depth clearance. Eight spans
+  // put |x| at most 52 m from the base centre. The bank shader is still
+  // below z = .17. All tests are linear, so three corners cover a face.
+  let buried: Uint8Array | undefined;
+  if (name === "Ground" || name === "Rocks") {
+    buried = new Uint8Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i),
+        z = p.getZ(i);
+      if (
+        Math.abs(p.getX(i)) <= 4 &&
+        y > -5 &&
+        y < -0.3 &&
+        z < 0.16 &&
+        (0.62 - z) * 1.87 < (1.65 - y) * 2.02
+      )
+        buried[i] = 1;
+    }
+  }
   for (let i = 0; i < idx.length; i += 3) {
     const a = idx[i];
+    if (buried?.[a] && buried[idx[i + 1]] && buried[idx[i + 2]]) continue;
     const key =
       Math.floor(p.getX(a) * (fence ? 3 : 1)) * 64 + Math.floor(p.getZ(a));
     let cell = cells.get(key);
