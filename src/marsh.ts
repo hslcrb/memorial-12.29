@@ -79,7 +79,7 @@ function adapt<M extends T.Material>(
       );
     if (depth) return;
     shader.fragmentShader =
-      "uniform float rain, snow;\n" +
+      "uniform float rain, snow, night;\n" +
       vary +
       (earth ? "uniform sampler2D noiseField;\n" : "") +
       shader.fragmentShader;
@@ -99,7 +99,7 @@ function adapt<M extends T.Material>(
         "#include <opaque_fragment>",
         `float scatter=pow(max(0.,dot(normalize(vViewPosition),
             normalize(mat3(viewMatrix)*vec3(-.47,-.35,1.)))),3.);
-        outgoingLight+=diffuseColor.rgb*scatter*(.28-.25*rain);
+        outgoingLight+=diffuseColor.rgb*scatter*(.28-.25*rain)*(1.-.90*night);
         outgoingLight*=1.-.23*rain;
         #include <opaque_fragment>`,
       );
