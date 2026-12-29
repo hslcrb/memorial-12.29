@@ -46,6 +46,7 @@ npm run check:pen
 npm run check:marker
 npm run check:budget
 npm run check:motion
+npm run check:walk
 npm run check:storm
 npm run preview
 ```

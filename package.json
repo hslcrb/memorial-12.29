@@ -16,7 +16,8 @@
     "check:marker": "tsx scripts/marker.ts",
     "check:budget": "node scripts/draw-budget.ts",
     "check:motion": "node scripts/motion.ts",
-    "check:storm": "tsx scripts/storm.ts"
+    "check:storm": "tsx scripts/storm.ts",
+    "check:walk": "node scripts/walk.ts"
   },
   "dependencies": {
     "marked": "18.4.4",
