@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Group,
   Mesh,
   PerspectiveCamera,
   PlaneGeometry,
+  Scene,
   Vector4,
   type BufferGeometry,
   type WebGLRenderer,
@@ -31,16 +31,16 @@ test("only sea and sky hidden behind the continuous shore leave the compact draw
   const ocean = scene.getObjectByName("Ocean");
   assert.ok(sky instanceof Mesh && ocean instanceof Mesh);
   const camera = new PerspectiveCamera(76, 390 / 844, 0.035, 750);
-  const group = new Group();
+  const world = new Scene();
   function draw(mesh: Mesh) {
     assert.ok(!Array.isArray(mesh.material));
     mesh.onBeforeRender(
       {} as WebGLRenderer,
-      scene,
+      world,
       camera,
       mesh.geometry,
       mesh.material,
-      group,
+      scene,
     );
     return mesh.geometry.drawRange.count;
   }
