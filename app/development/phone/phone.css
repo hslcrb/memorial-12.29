@@ -1,0 +1,130 @@
+main.phone-page {
+  position: relative;
+  display: flex;
+  background: #faf8f2;
+  color: #233e4b;
+  color-scheme: light;
+  min-height: 100svh;
+  width: 100%;
+  height: auto;
+  padding: max(2rem, env(safe-area-inset-top))
+    max(1.35rem, env(safe-area-inset-right))
+    max(1.5rem, env(safe-area-inset-bottom))
+    max(1.35rem, env(safe-area-inset-left));
+  touch-action: auto;
+  user-select: text;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+.phone-content {
+  width: min(100%, 30rem);
+  margin: auto;
+}
+.phone-label {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  font-size: 0.9rem;
+  color: #486370;
+}
+.phone-label::before {
+  content: "";
+  width: 1.9rem;
+  height: 2.1rem;
+  background: #83cdf2;
+  mask: url("/ribbon-base.svg") center/contain no-repeat;
+}
+.phone-page h1 {
+  font:
+    500 clamp(1.85rem, 7.4vw, 2.55rem)/1.4 "AppleMyungjo",
+    "Noto Serif CJK KR",
+    Batang,
+    serif;
+  letter-spacing: -0.05em;
+  margin: 1.15rem 0;
+  outline: 0;
+}
+.phone-page p {
+  margin: 0.85rem 0;
+  font-size: 1rem;
+  color: #314d58;
+}
+.phone-page .phone-note {
+  font-size: 0.89rem;
+  color: #50616a;
+}
+.phone-page .phone-average {
+  font-size: 1.2rem;
+  line-height: 1.15;
+  color: #205872;
+}
+.phone-average b {
+  font-size: clamp(2.65rem, 10vw, 3.5rem);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+}
+.phone-page dl {
+  margin: 1.25rem 0 0;
+  border-top: 1px solid #d6dcd9;
+}
+.phone-page dl div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.12rem 1rem;
+  border-bottom: 1px solid #d6dcd9;
+  padding-block: 0.56rem;
+}
+.phone-page dd {
+  margin: 0 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+.phone-page summary {
+  color: #215971;
+  line-height: 2.8rem;
+  font-size: 1rem;
+}
+.phone-page details dl {
+  margin: 0;
+}
+.phone-page .phone-start {
+  width: 100%;
+  margin: 0.6rem 0;
+  min-height: 3.35rem;
+  font-size: 1rem;
+  color: white;
+  background: #23566d;
+  border-radius: 2rem;
+}
+.phone-page nav {
+  display: flex;
+  justify-content: center;
+  gap: 2.5rem;
+}
+.phone-page a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: #375968;
+  text-underline-offset: 0.3em;
+}
+.phone-page :is(a, button, summary):focus-visible {
+  outline: 2px solid #185e7a;
+  outline-offset: 3px;
+}
+button.phone-stop {
+  position: fixed;
+  z-index: 5;
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+  padding-inline: 1.2rem;
+  border-radius: 2rem;
+  color: #183b4d;
+  background: #faf8f2f2;
+}
+.phone-page noscript {
+  position: static;
+}
