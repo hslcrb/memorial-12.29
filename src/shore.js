@@ -144,10 +144,24 @@ export function makeShore(
     list = [],
     active = [];
 
-  function animate() {
+  let lastShadowX = Infinity;
+  function animate(viewX = center * 6) {
     if (physics.advance(u.clockTime.value, u.wind.value)) {
+      lastShadowX = Infinity;
       visible = new Set(layout);
       populate();
+    }
+    if (compact && Math.abs(lastShadowX - viewX) > 0.08) {
+      lastShadowX = viewX;
+      // Switch in the next six metres before a walker reaches the seam.
+      for (let n = center - 1; n <= center + 1; n++) {
+        const tile = tiles.get(n),
+          cast = Math.abs(viewX - n * 6) < 4.35;
+        for (const m of tile.children) {
+          if (m === tile.userData.light || m.name === "Ground") continue;
+          m.castShadow = cast;
+        }
+      }
     }
     data = texture.image.data;
     return visible.size > 0;
@@ -221,6 +235,7 @@ export function makeShore(
   function move(segment) {
     if (center === segment) return false;
     center = segment;
+    lastShadowX = Infinity;
     base.position.x = 6 * center;
     far.position.set(6 * center + 128, 0.72, -0.025);
     other.position.set(6 * center - 128, 0.72, -0.025);

@@ -143,6 +143,9 @@ export function prepareMarsh(coast, u) {
     const detail =
       range <= 1 ? 0 : range >= (level === 0 ? 5 : level === 1 ? 4 : 3) ? 2 : 1;
     for (const m of group.children) {
+      if (m.name === "Wire" || m.name === "Grass" || m.name === "Rocks")
+        m.visible = range <= 5 - level;
+      if (m.name === "Reeds") m.visible = range <= 7 - level;
       const variants =
         (group.position.x === 0 && clearing.get(m.name)) || levels.get(m.name);
       if (variants) m.geometry = variants[detail];

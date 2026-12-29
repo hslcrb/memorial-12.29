@@ -490,7 +490,7 @@ async function start() {
         ? weatherTimes[weatherMode.selectedIndex]
         : season,
     );
-    if (!shore.animate()) {
+    if (!shore.animate(p.x)) {
       requestAnimationFrame(frame);
       return;
     }
