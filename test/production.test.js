@@ -49,9 +49,18 @@ test('운영 번들에서 한 자리의 글을 지키고 Durable Object 재시�
     headers: { 'CF-Connecting-IP': '192.0.2.3', 'Content-Type': 'application/json' },
     body: JSON.stringify(extra),
   })).status, 201);
+  const pen = { segment: -1, slot: 190, color: '#83cdf2', ink: '1AFF___.AAA' };
+  const draw = (payload) => runtime.dispatchFetch(url, {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.4', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  assert.equal((await draw({ ...pen, slot: 191 })).status, 409);
+  assert.equal((await draw(pen)).status, 201);
   await runtime.dispose();
   runtime = boot();
-  assert.deepEqual(await read(), { ribbons: [ribbon, extra] });
+  assert.equal((await draw({ ...extra, slot: 190 })).status, 409);
+  assert.deepEqual(await read(), { ribbons: [ribbon, { ...pen, message: '손글씨' }, extra] });
   // The emulated rate limiter also persists. Check the slot from a second address.
   assert.equal((await post('시험 D', '192.0.2.2')).status, 409);
 });
