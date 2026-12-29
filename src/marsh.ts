@@ -51,16 +51,52 @@ diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.79,.78,.76),
                       snow*.53*smoothstep(.29,.84, fleck + .4*(mineral-.5)));
 `;
 
+// The glTF soil and plants are dielectrics. Their diffuse environment is
+// the last (8 px) mip of the compact evening plate. A quadratic in the
+// world normal fits all six faces. See scripts/irradiance.ts for the fit.
+// Sample the real, sharp reflection for wet soil. On rough surfaces the
+// reflected ray also approaches the normal as roughness approaches one.
+const shoreLight = `
+#ifdef ENVMAP_TYPE_PMREM
+vec3 coastalLight(vec3 n) {
+  return vec3(.23600,.32978,.43288)
+    + n.x * vec3(.11199,.06665,.02509)
+    + n.y * vec3(.06765,.09588,.12506)
+    + n.z * vec3(.07258,.05685,.03862)
+    + (n.x*n.y) * vec3(.00961,.00357,-.00231)
+    + (n.y*n.z) * vec3(.00200,.00026,-.00148)
+    + (n.x*n.z) * vec3(.04876,.03738,.02655)
+    + (n.x*n.x-n.z*n.z) * vec3(.01227,.00949,.00634)
+    - (3.*n.y*n.y-1.) * vec3(.02922,.02408,.01572);
+}
+#endif
+`;
+const indirect = `
+#ifdef ENVMAP_TYPE_PMREM
+  vec3 nWorld = transformNormalByInverseViewMatrix(geometryNormal, viewMatrix);
+  vec3 bounced = coastalLight(nWorld) * envMapIntensity;
+  irradiance += PI * bounced;
+  if (material.roughness < .76) {
+    radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);
+  } else {
+    vec3 reflection = reflect(-geometryViewDir,geometryNormal);
+    reflection = normalize(mix(reflection,geometryNormal,pow4(material.roughness)));
+    radiance += coastalLight(transformDirectionByInverseViewMatrix(reflection, viewMatrix)) * envMapIntensity;
+  }
+#endif
+`;
+
 function adapt<M extends T.Material>(
   material: M,
   name: string,
   u: Partial<ShoreUniforms>,
   depth = false,
+  entry = false,
 ) {
   const plant = name === "Grass" || name === "Reeds";
   const earth = name === "Ground";
   material.customProgramCacheKey = () =>
-    "verge-" + name + (depth ? "-depth" : "");
+    "verge-" + name + (depth ? "-depth" : entry ? "-entry" : "");
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     const stem = plant
@@ -83,6 +119,16 @@ function adapt<M extends T.Material>(
       vary +
       (earth ? "uniform sampler2D noiseField;\n" : "") +
       shader.fragmentShader;
+    if (entry) {
+      shader.fragmentShader =
+        shoreLight +
+        shader.fragmentShader
+          .replace(
+            "#include <metalnessmap_fragment>",
+            "const float metalnessFactor = 0.;",
+          )
+          .replace("#include <lights_fragment_maps>", indirect);
+    }
     if (earth) {
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -313,6 +359,7 @@ export function prepareMarsh(
   coast: T.Object3D,
   u: Partial<ShoreUniforms>,
   compact = false,
+  entry = false,
 ) {
   const crop = clipping(coast);
   const depths = new Map<string, T.MeshDepthMaterial>();
@@ -335,7 +382,8 @@ export function prepareMarsh(
     }
     if (name === "Wire") levels.set(name, coastLevels(name, geometry));
     if (!["Reeds", "Grass", "Rocks", "Ground"].includes(name)) continue;
-    adapt(material, name, u);
+    if (material.metalness === 0) material.metalnessMap = null;
+    adapt(material, name, u, false, entry && material.metalness === 0);
     // Include the full range of wind and contour displacement when culling.
     geometry.computeBoundingSphere();
     if (geometry.boundingSphere) geometry.boundingSphere.radius += 1.5;

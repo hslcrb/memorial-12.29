@@ -144,7 +144,7 @@ export function makeShore(
   invalidate: () => void = () => {},
   initialBudget = compact ? 1 : 0,
 ) {
-  const dressBank = prepareMarsh(coast, u, compact);
+  const dressBank = prepareMarsh(coast, u, compact, initialBudget === 2);
   const base = new T.Mesh(
     new T.BoxGeometry(430, 0.2, 155),
     new T.MeshBasicMaterial({ color: 0xb69973 }),
