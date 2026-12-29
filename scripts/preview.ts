@@ -1,3 +1,4 @@
+import type { Access } from "../worker/core.ts";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -15,7 +16,11 @@ const mime: Record<string, string> = {
   ".woff2": "font/woff2",
   ".json": "application/json",
 };
-export function preview(port = 0, database = ":memory:") {
+export function preview(
+  port = 0,
+  database = ":memory:",
+  bindings: Access = {},
+) {
   const root = resolve(process.env.MEMORIAL_DIST || "dist");
   return localServer(
     async (req, res) => {
@@ -44,6 +49,7 @@ export function preview(port = 0, database = ":memory:") {
     },
     port,
     database,
+    bindings,
   );
 }
 if (import.meta.main) {

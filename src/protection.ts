@@ -94,7 +94,7 @@ export function protection(signal?: AbortSignal) {
         method: "POST",
         cache: "no-store",
         credentials: "omit",
-        referrerPolicy: "no-referrer",
+        referrerPolicy: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           initial ? { ...address, reason } : { receipt: code },
