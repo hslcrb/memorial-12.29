@@ -68,7 +68,16 @@ try {
         url.pathname === "/api/ribbons" &&
         (!init?.method || init.method === "GET")
       ) {
-        return Promise.resolve(Response.json({ ribbons: fixtures }));
+        const from = Number(url.searchParams.get("from")),
+          to = Number(url.searchParams.get("to"));
+        return Promise.resolve(
+          Response.json({
+            revision: 1,
+            ribbons: fixtures.filter(
+              (r) => r.segment >= from && r.segment <= to,
+            ),
+          }),
+        );
       }
       return liveFetch(resource, init);
     };
@@ -110,6 +119,19 @@ try {
       }
     };
     const gl = WebGL2RenderingContext.prototype;
+    const uniform = gl.uniform1f,
+      find = gl.getUniformLocation;
+    const rain = new WeakSet<WebGLUniformLocation>();
+    let storm = 0;
+    gl.getUniformLocation = function (program, name) {
+      const location = find.call(this, program, name);
+      if (location && name === "rain") rain.add(location);
+      return location;
+    };
+    gl.uniform1f = function (location, value) {
+      if (location && rain.has(location)) storm = value;
+      return uniform.call(this, location, value);
+    };
     let triangles = 0,
       clock = 0;
     for (const name of [
@@ -144,12 +166,19 @@ try {
           window.requestAnimationFrame(fn);
           return;
         }
+        // Start in full rain, so an eight-frame controlled replay does not
+        // accidentally count the new 1.35 second crossfade from afternoon.
+        if (!trace.wind.length) {
+          const menu = document.querySelector<HTMLSelectElement>("#weather");
+          if (menu) menu.selectedIndex = 5;
+        }
         triangles = 0;
         clock += 100;
         fn(clock);
         if (
           triangles &&
           trace.ties === 576 &&
+          storm === 1 &&
           document.querySelector("#place[data-ready]") &&
           document.querySelector<HTMLSelectElement>("#weather")
             ?.selectedIndex === 5
