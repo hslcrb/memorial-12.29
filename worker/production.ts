@@ -2,15 +2,18 @@ import { DurableObject } from "cloudflare:workers";
 import migration from "../migrations/0001_ribbons.sql";
 import extra from "../migrations/0002_extra.sql";
 import pen from "../migrations/0003_handwriting.sql";
-import handler, { type Database } from "./index.ts";
-interface Bindings {
+import protection from "../migrations/0004_protection.sql";
+import { type Database, admission, handleApi, isApi } from "./index.ts";
+import { cleanPrivateData } from "./protection.ts";
+import { type Access, Metrics, unavailable } from "./core.ts";
+interface Bindings extends Access {
   RIBBONS: DurableObjectNamespace<MemorialRibbons>;
   ASSETS: Fetcher;
-  WRITE_LIMITER: RateLimit;
 }
 
 export class MemorialRibbons extends DurableObject<Bindings> {
   private readonly db: Database;
+  private readonly metrics = new Metrics();
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
     const sql = ctx.storage.sql;
@@ -35,53 +38,63 @@ export class MemorialRibbons extends DurableObject<Bindings> {
       ) {
         sql.exec(pen);
       }
+      if (
+        !sql
+          .exec("SELECT 1 FROM sqlite_schema WHERE name = 'shore_control'")
+          .toArray().length
+      )
+        sql.exec(protection);
     });
     this.db = {
-      prepare(query) {
-        return {
-          bind(...args) {
-            return {
-              all: () => ({
-                success: true,
-                results: sql.exec(query, ...args).toArray(),
-              }),
-              run() {
-                sql.exec(query, ...args);
-                const meta = sql
-                  .exec<{ changes: number }>("SELECT changes() AS changes")
-                  .one();
-                return { success: true, meta };
-              },
-            };
-          },
-        };
+      atomic: (task) => ctx.storage.transactionSync(task),
+      all: (query, ...args) => sql.exec(query, ...args).toArray(),
+      run(query, ...args) {
+        sql.exec(query, ...args);
+        return sql
+          .exec<{ changes: number }>("SELECT changes() AS changes")
+          .one().changes;
       },
     };
   }
 
+  async scheduleCleanup() {
+    if ((await this.ctx.storage.getAlarm()) === null)
+      await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
+  }
+  async alarm() {
+    if (cleanPrivateData(this.db, Date.now()))
+      await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
+  }
   fetch(request: Request) {
-    return handler.fetch(request, {
-      DB: this.db,
-      WRITE_LIMITER: this.env.WRITE_LIMITER,
-    });
+    return handleApi(
+      request,
+      {
+        DB: this.db,
+        metrics: this.metrics,
+        CHALLENGE_LIMITER: this.env.CHALLENGE_LIMITER,
+        TURNSTILE_SITE_KEY: this.env.TURNSTILE_SITE_KEY,
+        TURNSTILE_SECRET: this.env.TURNSTILE_SECRET,
+        ADMIN_TOKEN: this.env.ADMIN_TOKEN,
+        APPROVER_TOKEN: this.env.APPROVER_TOKEN,
+        REPORT_KEY: this.env.REPORT_KEY,
+        scheduleCleanup: () => this.scheduleCleanup(),
+      },
+      true,
+    );
   }
 }
 
 export default {
   async fetch(request: Request, env: Bindings) {
-    if (new URL(request.url).pathname !== "/api/ribbons")
-      return env.ASSETS.fetch(request);
+    const path = new URL(request.url).pathname;
+    if (!isApi(path)) return env.ASSETS.fetch(request);
     try {
+      const denied = await admission(request, env);
+      if (denied) return denied;
       const id = env.RIBBONS.idFromName("shore-v1");
       return await env.RIBBONS.get(id).fetch(request);
     } catch {
-      return Response.json(
-        { error: "unavailable" },
-        {
-          status: 503,
-          headers: { "Cache-Control": "no-store" },
-        },
-      );
+      return unavailable();
     }
   },
 };

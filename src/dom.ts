@@ -62,6 +62,23 @@ const controls = {
   save: "button",
   beside: "button",
   error: "p",
+  "privacy-check": "div",
+  "privacy-ok": "input",
+  challenge: "div",
+  report: "button",
+  "report-status": "button",
+  safety: "div",
+  "make-case": "div",
+  "report-location": "p",
+  reason: "select",
+  "report-send": "button",
+  "case-state": "p",
+  lookup: "div",
+  receipt: "input",
+  "copy-case": "button",
+  "case-check": "button",
+  appeal: "button",
+  "case-return": "button",
 } as const satisfies Record<string, keyof HTMLElementTagNameMap>;
 
 type ControlId = keyof typeof controls;

@@ -1,9 +1,10 @@
-import { key, type Address } from "./slots.ts";
+import { key, SKY, type Address } from "./slots.ts";
 
 export type Ribbon = Address & {
   color: string;
   message: string;
   ink?: string;
+  hidden?: boolean;
 };
 
 interface SharedOptions {
@@ -13,10 +14,27 @@ interface SharedOptions {
   failed: () => void;
   request?: (url: string, init: RequestInit) => Promise<Response>;
   signal?: AbortSignal;
+  auto?: boolean;
 }
 
-// Share inscriptions, never an avatar, camera pose, or visitor ID. The API sees
-// a window of fence sections, changing in four-section (24 m) increments.
+export function nextInterval(
+  quiet: number,
+  failures: number,
+  retry: number,
+  random = Math.random(),
+) {
+  const base = failures
+    ? Math.min(120, 10 * 2 ** Math.min(4, failures - 1))
+    : Math.min(30, 10 + 10 * quiet);
+  return Math.max(Math.min(300, retry), base * (0.9 + 0.1 * random)) * 1000;
+}
+
+// Never trust a private response to have stripped every possible field.
+// Build its marker only from the public address. It remains occupied.
+function marker({ segment, slot }: Address): Ribbon {
+  return { segment, slot, color: SKY, hidden: true, message: "비공개 리본" };
+}
+
 export function sharedRibbons({
   messages,
   active,
@@ -24,76 +42,220 @@ export function sharedRibbons({
   failed,
   request = fetch,
   signal,
+  auto = false,
 }: SharedOptions) {
   const loaded = new Set<number>();
+  const versions = new Map<number, number>();
+  const tags = new Map<string, string>();
   let center: number | undefined,
     complete = false,
     pending: Promise<void> | undefined;
-
-  async function read(mid: number, radius: number) {
-    if (signal?.aborted) return;
-    const timeout = AbortSignal.timeout(10000);
-    const from = mid - radius,
+  let quiet = 0,
+    failures = 0,
+    retry = 0,
+    timer: ReturnType<typeof setTimeout> | undefined;
+  let epoch = 0;
+  const live = () => !signal?.aborted && active();
+  const cancel = () => clearTimeout(timer);
+  signal?.addEventListener("abort", cancel, { once: true });
+  function schedule() {
+    cancel();
+    if (auto && live())
+      timer = setTimeout(poll, nextInterval(quiet, failures, retry));
+  }
+  function merge(entry: Ribbon, rev: number) {
+    if (rev < (versions.get(entry.segment) ?? -1)) return false;
+    const id = key(entry);
+    const old = messages.get(id);
+    // Stale or legacy rows can never reveal a hidden slot. A human
+    // reinstatement needs a strictly newer server decision.
+    if (
+      old?.hidden &&
+      !entry.hidden &&
+      rev <= (versions.get(entry.segment) ?? 0)
+    )
+      return false;
+    if (old && !!old.hidden === !!entry.hidden) return false;
+    messages.set(id, entry.hidden ? marker(entry) : entry);
+    return true;
+  }
+  // The write response can be overtaken by a moderation decision.
+  function register(entry: Ribbon, revision: number) {
+    tags.clear();
+    if (
+      !Number.isSafeInteger(revision) ||
+      revision < 0 ||
+      revision < (versions.get(entry.segment) ?? -1)
+    )
+      return false;
+    merge(entry, revision);
+    versions.set(entry.segment, revision);
+    return !messages.get(key(entry))?.hidden;
+  }
+  function mask(from: number, to: number) {
+    let changed = false;
+    tags.clear();
+    for (let i = from; i <= to; i++) loaded.delete(i);
+    for (const [id, r] of messages) {
+      if (r.segment < from || r.segment > to || r.hidden) continue;
+      // Local uncertainty is not a moderation decision. Until a fresh
+      // snapshot arrives neither publish the content nor reopen its slot.
+      messages.delete(id);
+      changed = true;
+    }
+    if (changed) refresh();
+  }
+  async function read(mid: number, radius: number, force = false) {
+    if (signal?.aborted) return false;
+    const at = epoch,
+      from = mid - radius,
       to = mid + radius;
-    const response = await request("/api/ribbons?from=" + from + "&to=" + to, {
+    const path = "/api/ribbons?from=" + from + "&to=" + to;
+    const tag = force ? undefined : tags.get(path);
+    const timeout = AbortSignal.timeout(10000);
+    const response = await request(path, {
+      credentials: "omit",
+      cache: "no-store",
+      headers: tag ? { "If-None-Match": tag } : {},
       signal:
         signal && AbortSignal.any
           ? AbortSignal.any([signal, timeout])
           : timeout,
-      credentials: "omit",
     });
-    if (!response.ok) throw new Error("ribbons");
-    const { ribbons }: { ribbons: Ribbon[] } = await response.json();
-    if (signal?.aborted || center === undefined) return;
-    let changed = false;
-    // An earlier GET can finish after a successful POST. Inscriptions are
-    // immutable, so an older snapshot must never replace the local collection.
-    for (const entry of ribbons) {
-      const id = key(entry);
-      if (Math.abs(entry.segment - center) > 14 || messages.has(id)) continue;
-      changed = true;
-      messages.set(id, entry);
+    if (at !== epoch || signal?.aborted || center === undefined) return false;
+    // A later registration or refresh may already have replaced the validator.
+    // A 304 for the earlier request must never mask that newer snapshot.
+    if (response.status === 304 && tag) return false;
+    if (!response.ok) {
+      if (response.status === 429 || response.status === 503)
+        retry = Math.max(
+          retry,
+          Number(response.headers.get("Retry-After")) || 0,
+        );
+      throw Error("ribbon read failed");
     }
-    for (let i = from; i <= to; i++)
-      if (Math.abs(i - center) <= 14) loaded.add(i);
+    const { ribbons, revision = 0 }: { ribbons: Ribbon[]; revision?: number } =
+      await response.json();
+    if (signal?.aborted || at !== epoch) return false;
+    if (
+      !Array.isArray(ribbons) ||
+      !Number.isSafeInteger(revision) ||
+      revision < 0 ||
+      ribbons.some(
+        (r) =>
+          !r ||
+          !Number.isInteger(r.segment) ||
+          r.segment < from ||
+          r.segment > to ||
+          !Number.isInteger(r.slot) ||
+          r.slot < 0 ||
+          r.slot >= 192 ||
+          (!r.hidden &&
+            (typeof r.message !== "string" || typeof r.color !== "string")),
+      )
+    )
+      throw Error("incomplete snapshot");
+    let changed = false;
+    for (const r of ribbons) {
+      if (Math.abs(r.segment - center) > 14) continue;
+      if (merge(r, revision)) changed = true;
+    }
+    let fresh = true;
+    for (let i = from; i <= to; i++) {
+      if (revision < (versions.get(i) ?? -1)) {
+        fresh = false;
+        continue;
+      }
+      if (Math.abs(i - center) > 14) continue;
+      loaded.add(i);
+      versions.set(i, revision);
+    }
+    const etag = response.headers.get("ETag");
+    if (fresh && etag) tags.set(path, etag);
     if (changed) refresh();
+    return changed;
   }
-
   function poll(): Promise<void> | undefined {
-    if (pending || signal?.aborted || center === undefined || !active())
-      return pending;
-    const mid = center;
-    // The camera stays within two sections of mid. An extra two sections
-    // cover all selectable ribbons, eight cover the distant blue cloth.
-    pending = read(mid, complete ? 4 : 10)
-      .then(() => {
-        if (mid === center) complete = true;
+    cancel();
+    if (pending || center === undefined || !live()) return pending;
+    const mid = center,
+      at = epoch,
+      wide = !complete;
+    pending = read(mid, wide ? 10 : 4)
+      .then((changed) => {
+        if (at !== epoch || mid !== center) return;
+        quiet = wide || changed ? 0 : Math.min(2, quiet + 1);
+        failures = retry = 0;
+        complete = true;
       })
       .catch(() => {
-        if (!signal?.aborted && mid === center && active()) failed();
+        if (!signal?.aborted && at === epoch && mid === center && live()) {
+          complete = false;
+          quiet = 0;
+          failures++;
+          mask(mid - 10, mid + 10);
+          failed();
+        }
       })
       .finally(() => {
         pending = undefined;
-        if (mid !== center) poll();
+        if (mid !== center || at !== epoch) poll();
+        else schedule();
       });
     return pending;
   }
-
   function move(section: number) {
-    if (signal?.aborted) return;
-    if (center !== undefined && Math.abs(section - center) <= 2) return;
+    if (
+      signal?.aborted ||
+      (center !== undefined && Math.abs(section - center) <= 2)
+    )
+      return;
     center = Math.max(-999990, Math.min(999990, Math.round(section / 4) * 4));
+    epoch++;
     complete = false;
+    tags.clear();
     for (const i of loaded) if (Math.abs(i - center) > 14) loaded.delete(i);
-    for (const [id, entry] of messages)
-      if (Math.abs(entry.segment - center) > 14) messages.delete(id);
+    for (const i of versions.keys())
+      if (Math.abs(i - center) > 14) versions.delete(i);
+    for (const [id, r] of messages)
+      if (Math.abs(r.segment - center) > 14) messages.delete(id);
+    if (failures && auto) schedule();
+    else poll();
+  }
+  function resume() {
+    epoch++;
+    complete = false;
+    quiet = 0;
+    if (!live()) {
+      cancel();
+      return;
+    }
     poll();
   }
-
-  // A 409 needs a snapshot started *after* the rejected write.
-  function reload() {
-    if (center === undefined) throw new Error("No active section");
-    return read(center, 4);
+  // Force a new snapshot for a 409, a confirmed commit or a missing ACK.
+  async function reload(segment?: number) {
+    if (center === undefined) throw Error("No active section");
+    const mid =
+      segment === undefined || Math.abs(segment - center) <= 4
+        ? center
+        : segment;
+    const radius = Math.min(4, 1_000_000 - Math.abs(mid));
+    const at = epoch;
+    try {
+      await read(mid, radius, true);
+      if (at !== epoch || signal?.aborted) throw Error("view changed");
+      quiet = failures = retry = 0;
+    } catch (e) {
+      if (at === epoch && !signal?.aborted) {
+        failures++;
+        complete = false;
+        mask(mid - radius, mid + radius);
+        failed();
+      }
+      throw e;
+    } finally {
+      if (!pending) schedule();
+    }
   }
-  return { loaded, move, poll, reload };
+  return { loaded, move, poll, resume, reload, register };
 }

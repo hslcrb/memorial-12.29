@@ -1,6 +1,6 @@
 {
   "name": "memorial-1229",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,7 +23,12 @@
     "check:walk": "node scripts/walk.ts",
     "check:phone": "node scripts/phone.ts",
     "check:swept": "tsx scripts/swept.ts",
-    "check:trial": "node scripts/trial-page.ts"
+    "check:trial": "node scripts/trial-page.ts",
+    "check:protection": "node scripts/protection-ui.ts",
+    "check:load": "node scripts/load.ts",
+    "check:operations": "node scripts/operations.ts",
+    "check:restore": "node --import tsx --test --test-name-pattern=backup test/protection.test.ts",
+    "check:cloth": "tsx scripts/cloth-window.ts"
   },
   "dependencies": {
     "marked": "18.4.4",

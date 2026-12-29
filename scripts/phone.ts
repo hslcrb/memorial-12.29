@@ -4,13 +4,16 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 import assert from "node:assert/strict";
-import { anchors, CAPACITY, SKY } from "../src/slots.ts";
+import { CAPACITY } from "../src/slots.ts";
+import { trialFixture } from "../src/trial.ts";
+import { readPhoneReport } from "./phone-report.ts";
 import type { PoseRequest } from "../src/simulation.ts";
 import { preview } from "./preview.ts";
 
 const { values } = parseArgs({
   options: {
     serial: { type: "string" },
+    all: { type: "boolean" },
     software: { type: "boolean" },
     low: { type: "boolean" },
     seconds: { type: "string", default: "18" },
@@ -21,6 +24,10 @@ const seconds = Number(values.seconds);
 assert.ok(
   Number.isFinite(seconds) && seconds >= 1 && seconds <= 120,
   "--seconds must be between 1 and 120",
+);
+assert.ok(
+  !values.all || seconds === 18,
+  "The three-weather walk uses 18 seconds per scene",
 );
 assert.ok(!values.low || software, "--low requires --software");
 assert.ok(!software || !values.serial, "Choose --serial OR --software");
@@ -64,35 +71,16 @@ function checkUSB() {
 }
 if (!software) checkUSB();
 
-// Use the very same sliding metre and the same endpoints as scripts/storm.ts.
-const knots = Array.from({ length: 21 }, (_, i) => i - 10)
-  .flatMap(anchors)
-  .sort((a, b) => a.x - b.x);
-let dense = 0,
-  count = 0;
-for (let i = 0, j = 0; i < knots.length; i++) {
-  while (j < knots.length && knots[j].x - knots[i].x <= 1) j++;
-  if (j - i > count) {
-    count = j - i;
-    dense = knots[i].x + 0.5;
-  }
-}
+const { center: dense, count, messages } = trialFixture();
 assert.equal(count, 52);
-const fixture = JSON.stringify({
-  ribbons: knots.map(({ segment, slot }) => ({
-    segment,
-    slot,
-    color: SKY,
-    message: "기억",
-    ...(slot % 2 ? { ink: "1AFF___.AAABBB" } : {}),
-  })),
-});
+const fixture = [...messages.values()];
 
 type Trace = {
   sent: number;
   replies: number;
   wind: number;
   peak: number;
+  rain: number;
   center: number;
   centers: number[];
   ties: number;
@@ -120,8 +108,20 @@ async function measure(page: Page, url: string) {
       errors.push("Blocked " + req.method() + " " + target.pathname);
       return route.abort();
     }
-    if (target.pathname === "/api/ribbons")
-      return route.fulfill({ contentType: "application/json", body: fixture });
+    if (target.pathname === "/api/ribbons" && !values.all) {
+      const from = Number(target.searchParams.get("from")),
+        to = Number(target.searchParams.get("to"));
+      return route.fulfill({
+        json: {
+          revision: 1,
+          ribbons: fixture.filter((r) => r.segment >= from && r.segment <= to),
+        },
+      });
+    }
+    if (target.pathname.startsWith("/api/")) {
+      errors.push("Unexpected API request");
+      return route.abort();
+    }
     return route.continue();
   });
   await page.addInitScript((low) => {
@@ -129,11 +129,13 @@ async function measure(page: Page, url: string) {
       Object.defineProperty(navigator, "hardwareConcurrency", { value: 4 });
       Object.defineProperty(navigator, "deviceMemory", { value: 4 });
     }
+    if (location.pathname === "/development/phone/") return;
     const t: Trace = (window.phoneTrace = {
       sent: 0,
       replies: 0,
       wind: 0,
       peak: 0,
+      rain: 0,
       center: Infinity,
       centers: [],
       ties: 0,
@@ -169,6 +171,20 @@ async function measure(page: Page, url: string) {
     // One boolean per refresh, even when a mesh has multiple passes.
     const proto = WebGL2RenderingContext.prototype,
       draw = proto.drawElementsInstanced;
+    // Waiting for strong wind alone can start the timer during a clear gust.
+    // Watch the rain uniform on WebGL itself until the crossfade is over.
+    const uniform = proto.uniform1f,
+      find = proto.getUniformLocation;
+    const rain = new WeakSet<WebGLUniformLocation>();
+    proto.getUniformLocation = function (program, name) {
+      const location = find.call(this, program, name);
+      if (location && name === "rain") rain.add(location);
+      return location;
+    };
+    proto.uniform1f = function (location, value) {
+      if (location && rain.has(location)) t.rain = value;
+      return uniform.call(this, location, value);
+    };
     proto.drawElementsInstanced = function (mode, n, type, offset, instances) {
       if (
         instances > 0 &&
@@ -179,7 +195,10 @@ async function measure(page: Page, url: string) {
       draw.call(this, mode, n, type, offset, instances);
     };
   }, !!values.low);
-  await page.goto(url, { timeout: 120000 });
+  await page.goto(values.all ? url + "/development/phone/" : url, {
+    timeout: 120000,
+  });
+  if (values.all) await page.getByRole("button", { name: "측정 시작" }).click();
   await page.locator("#place[data-ready]").waitFor({ timeout: 180000 });
   const info = await page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>("#place")!;
@@ -200,6 +219,23 @@ async function measure(page: Page, url: string) {
     assert.doesNotMatch(info.gpu || "", /SwiftShader|llvmpipe/i);
   }
   assert.ok(info.touch > 0);
+  if (values.all) {
+    const result = await readPhoneReport(page);
+    assert.deepEqual(errors, []);
+    console.log(
+      JSON.stringify(
+        {
+          mode: software ? "software Chromium touch" : "Android USB Chrome",
+          lowOverride: !!values.low,
+          info,
+          ...result,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
   const report = await page.evaluate(
     async ({ dense, ms }) => {
       const t = window.phoneTrace,
@@ -219,8 +255,8 @@ async function measure(page: Page, url: string) {
       const start = dense - 7.29;
       walk(start);
       const next = () => new Promise<number>((ok) => requestAnimationFrame(ok));
-      const deadline = performance.now() + 90000;
-      while (t.center !== -2 || t.wind < 1.2 || t.replies < 2) {
+      const deadline = performance.now() + 180000;
+      while (t.center !== -2 || t.rain !== 1 || t.wind < 1.2 || t.replies < 2) {
         if (performance.now() > deadline)
           throw Error("Rain or cloth worker not ready");
         await next();
@@ -247,7 +283,7 @@ async function measure(page: Page, url: string) {
         height: number;
       }[] = [];
       for (;;) {
-        if (document.hidden || weather.selectedIndex !== 5)
+        if (document.hidden || t.rain !== 1 || weather.selectedIndex !== 5)
           throw Error("Keep the rain scene visible");
         const elapsed = previous - first,
           last = settings.at(-1);
@@ -384,7 +420,7 @@ try {
   const stop = () => interrupted.abort(Error("Phone walk interrupted"));
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
-  const timer = setTimeout(stop, (300 + seconds * 3) * 1000);
+  const timer = setTimeout(stop, (values.all ? 900 : 300 + seconds * 3) * 1000);
   try {
     await Promise.race([
       measure(page, server.url),

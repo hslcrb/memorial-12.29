@@ -21,6 +21,7 @@ test("fence segments reuse an alpha tile without re-stamping unchanged neighbour
         getContext() {
           return {
             clearRect: noop,
+            beginPath: noop,
             save: noop,
             restore: noop,
             translate: noop,
@@ -44,7 +45,7 @@ test("fence segments reuse an alpha tile without re-stamping unchanged neighbour
     value: fakeDocument,
     configurable: true,
   });
-  const { texture, inscribe } = makeAtlas();
+  const { texture, inscribe, retain } = makeAtlas();
   const placeholder = texture.value;
   assert.equal(placeholder.image.data.length, 1);
   assert.equal(reads, 0);
@@ -78,4 +79,31 @@ test("fence segments reuse an alpha tile without re-stamping unchanged neighbour
   assert.equal(map.image.data.at(-1), 38);
   assert.equal(reads, 3);
   assert.deepEqual([...map.layerUpdates], [47, 0]);
+  // A notice must erase the exact tile on both sides of a recycled row.
+  let disposed = 0;
+  map.addEventListener("dispose", () => disposed++);
+  const hidden = { message: "비공개", hidden: true };
+  const latest = { row: 0, a: { segment: -3, slot: 0 } };
+  retain(
+    new Map([
+      ["-3:0", hidden],
+      ["2:191", entry],
+    ]),
+  );
+  assert.equal(disposed, 1);
+  assert.equal(map.image.data[0], 0);
+  assert.equal(map.image.data[319 * map.image.width + 47], 0);
+  assert.equal(map.image.data.at(-1), 38);
+  assert.deepEqual([...map.layerUpdates], [47]);
+  assert.equal(inscribe(latest, hidden), false);
+  assert.equal(reads, 3);
+  assert.equal(inscribe(latest, entry), true);
+  assert.equal(map.image.data[0], 80);
+  assert.equal(reads, 4);
+  retain(new Map());
+  assert.equal(disposed, 2);
+  assert.equal(map.image.data.some(Boolean), false);
+  assert.equal(texture.value.image.data.length, 1);
+  assert.equal(inscribe(last, entry), true);
+  assert.notEqual(texture.value, map);
 });

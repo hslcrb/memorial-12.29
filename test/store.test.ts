@@ -1,4 +1,5 @@
-import type { Database, ApiBindings } from "../worker/index.ts";
+import { sqliteDatabase } from "../worker/local.ts";
+import type { ApiBindings } from "../worker/index.ts";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -36,24 +37,13 @@ function setup(t: TestContext) {
       "utf8",
     ),
   );
-  // Exercise the migration and the Worker's actual SQL behind the D1 methods it uses.
-  const DB: Database = {
-    prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return {
-        bind(...values) {
-          return {
-            async run() {
-              return { success: true, meta: statement.run(...values) };
-            },
-            async all() {
-              return { success: true, results: statement.all(...values) };
-            },
-          };
-        },
-      };
-    },
-  };
+  sqlite.exec(
+    readFileSync(
+      new URL("../migrations/0004_protection.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const DB = sqliteDatabase(sqlite);
   const env: ApiBindings = { DB };
   const request = (
     suffix: string,
@@ -71,23 +61,27 @@ function setup(t: TestContext) {
 test("빈 구간을 읽고 기존 리본과 새 리본에 쓴 글을 위치순으로 불러온다", async (t) => {
   const { request, post } = setup(t);
   const get = () => request("?from=-2&to=0");
-  assert.deepEqual(await (await get()).json(), { ribbons: [] });
+  assert.deepEqual(await (await get()).json(), { ribbons: [], revision: 0 });
   const added = {
     segment: 0,
     slot: 47,
     color: "#ffeedd",
     message: "기억할게요 🤍",
   };
-  for (const entry of [added, ribbon]) {
+  for (const [i, entry] of [added, ribbon].entries()) {
     const response = await post(entry);
     assert.equal(response.status, 201);
-    assert.deepEqual(await response.json(), { ribbon: entry });
+    assert.deepEqual(await response.json(), { ribbon: entry, revision: i + 1 });
   }
   const response = await get();
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ribbons: [ribbon, added] });
+  assert.deepEqual(await response.json(), {
+    ribbons: [ribbon, added],
+    revision: 2,
+  });
   assert.deepEqual(await (await request("?from=0&to=0")).json(), {
     ribbons: [added],
+    revision: 2,
   });
 });
 
@@ -106,6 +100,7 @@ test("같은 자리에 동시에 글을 남기면 하나만 기록하고 나머�
   }
   assert.deepEqual(await (await request("?from=-2&to=-2")).json(), {
     ribbons: [winner],
+    revision: 1,
   });
 });
 
@@ -310,10 +305,11 @@ test("등록 요청에만 Cloudflare 주소를 사용해 횟수를 제한하고 
   assert.deepEqual(await denied.json(), { error: "rate_limited" });
   assert.deepEqual(await (await request("?from=-2&to=-2")).json(), {
     ribbons: [],
+    revision: 0,
   });
   const allowed = await post(ribbon, headers);
   assert.equal(allowed.status, 201);
-  assert.deepEqual(await allowed.json(), { ribbon });
+  assert.deepEqual(await allowed.json(), { ribbon, revision: 1 });
   assert.deepEqual(calls, [{ key: "192.0.2.10" }, { key: "192.0.2.10" }]);
 });
 
@@ -325,14 +321,11 @@ test("저장소나 횟수 제한 서비스가 실패하면 상세 정보 없이 
   env.WRITE_LIMITER = { limit: fail };
   const failedLimit = await post(ribbon);
   delete env.WRITE_LIMITER;
-  env.DB = { prepare: fail };
+  env.DB = { all: fail, run: fail, atomic: fail };
   const read = () => request("?from=0&to=0");
   const failedRead = await read();
   const failedWrite = await post(ribbon);
-  const failure = async () => ({ success: false, error: "private data" });
-  env.DB = {
-    prepare: () => ({ bind: () => ({ run: failure, all: failure }) }),
-  };
+  env.DB = { all: fail, run: fail, atomic: (fn) => fn() };
   for (const response of [
     failedLimit,
     failedRead,

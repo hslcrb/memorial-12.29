@@ -29,12 +29,18 @@ test("개발 서버와 Next 정적 미리보기에서 같은 리본 API를 독�
         message: "로컬 시험",
       };
       const body = JSON.stringify(ribbon);
-      assert.deepEqual(await (await read()).json(), { ribbons: [] });
+      assert.deepEqual(await (await read()).json(), {
+        ribbons: [],
+        revision: 0,
+      });
       assert.equal((await post(body, "https://other.example")).status, 403);
       assert.equal((await post(" ".repeat(2049))).status, 413);
       assert.equal((await post(body)).status, 201);
       assert.equal((await post(body)).status, 409);
-      assert.deepEqual(await (await read()).json(), { ribbons: [ribbon] });
+      assert.deepEqual(await (await read()).json(), {
+        ribbons: [ribbon],
+        revision: 1,
+      });
     });
   }
 });

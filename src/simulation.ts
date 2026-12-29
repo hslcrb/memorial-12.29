@@ -1,5 +1,12 @@
-import type { Anchor } from "./slots.ts";
-import { loom, type Pattern, type PoseBuffer } from "./cloth.ts";
+import { CAPACITY, type Anchor } from "./slots.ts";
+import {
+  loom,
+  poseColumns,
+  ROWS,
+  type PoseTexture,
+  type Pattern,
+  type PoseBuffer,
+} from "./cloth.ts";
 export type Layout = { spots: Anchor[]; center: number };
 export type PoseReply = { revision: number; buffer: PoseBuffer };
 export type PoseRequest = PoseReply &
@@ -18,8 +25,31 @@ export function simulation(
   compact: boolean,
 ) {
   const shapes = profiles(patterns);
-  const current = { value: loom().texture };
-  const prior = { value: loom().texture };
+  const columns = compact ? poseColumns : 1;
+  const current = { value: loom(columns).texture };
+  const prior = { value: loom(columns).texture };
+  const needed = new Uint8Array((3 * CAPACITY) / poseColumns);
+  let sentCurrent = new Uint8Array(needed.length),
+    sentPrior = new Uint8Array(needed.length);
+  function stage(texture: PoseTexture, sent: Uint8Array) {
+    let changed = false;
+    const count = poseColumns * ROWS * 8;
+    for (let i = 0; i < needed.length; i++) {
+      if (!needed[i] || sent[i]) continue;
+      texture.addUpdateRange(i * count, count);
+      sent[i] = 1;
+      changed = true;
+    }
+    if (changed) texture.needsUpdate = true;
+  }
+  // A turn between solver ticks may reveal previously unseen rows. Send
+  // both endpoint poses for them before interpolating their vertices.
+  function publish() {
+    if (!compact) return;
+    stage(current.value, sentCurrent);
+    if (fraction.value < 1) stage(prior.value, sentPrior);
+    needed.fill(0);
+  }
   const fraction = { value: 1 };
   let other = new Float32Array(current.value.image.data.length);
   let clock = -1,
@@ -102,7 +132,13 @@ export function simulation(
       const spare = target.image.data;
       target.image.data = other;
       other = spare;
-      target.needsUpdate = true;
+      if (compact) {
+        const sent = sentPrior;
+        sentPrior = sentCurrent;
+        sentCurrent = sent;
+        sentCurrent.fill(0);
+        target.clearUpdateRanges();
+      } else target.needsUpdate = true;
       changed = drawn !== finished;
       // Submit the first display slice immediately. At 60 Hz, a pose
       // arriving every three frames is shown at 1/3, 2/3, 1. No backlog
@@ -155,6 +191,8 @@ export function simulation(
   }
   return {
     arrange,
+    needed,
+    publish,
     advance,
     setBudget,
     current,
