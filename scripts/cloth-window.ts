@@ -90,9 +90,12 @@ for (const mode of [6, 7, 5]) {
     writes = 0,
     bytes = 0,
     inkBytes = 0,
+    poseBytes = 0,
+    poseRows = 0,
     cold = 0,
     seam = 0;
   const versions = new Map<unknown, number>();
+  const uniforms: Record<string, T.IUniform<T.DataTexture>> = {};
   let state = { bend: 0.78, speed: 0 };
   stamps = 0;
   maps.clear();
@@ -126,6 +129,11 @@ for (const mode of [6, 7, 5]) {
         !(m.geometry instanceof T.InstancedBufferGeometry)
       )
         return;
+      if (!uniforms.spines && m.geometry.attributes.peg)
+        m.material.onBeforeCompile(
+          { uniforms, vertexShader: "", fragmentShader: "" },
+          renderer,
+        );
       const g = m.geometry;
       const faces = g.index!.count / 3;
       triangles += faces * g.instanceCount;
@@ -164,6 +172,23 @@ for (const mode of [6, 7, 5]) {
           bytes += range.count * a.array.BYTES_PER_ELEMENT;
       }
     });
+    for (const binding of [uniforms.spines, uniforms.priorSpines]) {
+      const map = binding.value;
+      if (!map.version || versions.get(map) === map.version) continue;
+      versions.set(map, map.version);
+      if (!map.updateRanges.length) {
+        assert.ok(map.image.data);
+        poseBytes += map.image.data.byteLength;
+        poseRows += map.image.height;
+      }
+      for (const range of map.updateRanges) {
+        assert.equal(range.count, map.image.width * 4);
+        assert.equal(range.start % range.count, 0);
+        poseRows++;
+        poseBytes += range.count * 4;
+      }
+      map.clearUpdateRanges();
+    }
   }
   console.log(
     JSON.stringify({
@@ -175,6 +200,8 @@ for (const mode of [6, 7, 5]) {
       bytes,
       stamps,
       inkBytes,
+      poseBytes,
+      poseRows,
       cold,
       seam,
     }),
