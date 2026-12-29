@@ -4,7 +4,7 @@
 
 ## 같은 버전의 파일 만들기
 
-1. Node.js 24에서 `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, `npm run check:browser`, `npm run check:shared`, `npm run check:pen`, `npm run check:marker`, `npm run check:budget`, `npm run check:motion`, `npm run check:storm` 순서로 확인한다. Blender 모델은 저장소에 포함한다.
+1. Node.js 24에서 `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, `npm run check:browser`, `npm run check:shared`, `npm run check:pen`, `npm run check:marker`, `npm run check:budget`, `npm run check:motion`, `npm run check:storm`, `npm run check:swept -- --all`, `npm run check:walk -- --low`, `npm run check:trial` 순서로 확인한다. Blender 모델은 저장소에 포함한다.
 2. [Next.js 설정](../next.config.ts)에 따라 정적 페이지를 `out/`에 내보낸다. [패키징 단계](../scripts/pack.ts)에서 해안과 개발기의 HTML이 모두 있는지 확인한 뒤 `out/`을 `dist/`로 옮긴다. 정적 자산에는 `dist/_next/`를 포함해 `dist/`의 모든 파일을 넣는다. [운영 Worker 빌드](../scripts/worker.ts)는 모듈을 `.cache/worker.js`에 따로 쓴다. 이 모듈이 `MemorialRibbons` 클래스를 내보낸다. 저장소 루트나 `.cache/` 전체를 정적 자산으로 올리지 않는다.
 3. 해안과 하늘 GLB는 빌드에서 gzip 압축한 뒤 복원한 바이트가 원본과 같은지 확인한다. `.glb.bin`은 브라우저가 직접 해제하는 바이너리이므로 원본에 `Content-Encoding: gzip`을 수동으로 붙이지 않는다. 안내판은 별도 `marker.glb`로 그대로 제공한다. [브라우저의 물리 계산 코드](../src/contact.worker.ts)는 [준비 단계](../scripts/prepare.ts)에서 `public/cloth.worker.js`로 묶는다. 배포 목록에 `/cloth.worker.js`가 있는지 확인한다.
 
