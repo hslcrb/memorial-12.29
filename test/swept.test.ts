@@ -19,6 +19,16 @@ test("both poses and the midpoint are clear but a fast pass crosses the sheet", 
   const witness = sweptPair(floor, moving);
   assert.ok(typeof witness === "number" && witness > 0.3 && witness < 0.306);
   assert.equal(sweptPair(moving, floor), witness);
+
+  // Shear the moving triangle. Its corners travel 17, 13 and 21 units,
+  // all meeting x = 0.25 at t = 0.25, then unfurl to different widths.
+  const from = small(-4),
+    to = small(13);
+  from[1].x = -3;
+  from[2].x = -5;
+  to[1].x = 10;
+  to[2].x = 16;
+  assert.equal(sweptPair(floor, { from, to }), 0.25);
 });
 test("disjoint trajectories despite overlapping swept spatial envelopes", () => {
   const moved = plane.map((v) => v.clone().add(new Vector3(10, 0, 0)));
@@ -39,4 +49,5 @@ test("coplanar separation passes, an ambiguous contact cannot pass", () => {
   const adjacent = plane.map((v) => v.clone().add(new Vector3(0.51, 0.51, 0)));
   assert.equal(sweptPair(floor, fixed(adjacent)), null);
   assert.equal(sweptPair(floor, floor, 1, 1), "unresolved");
+  assert.equal(sweptPair(floor, floor), "unresolved");
 });
