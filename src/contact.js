@@ -208,6 +208,10 @@ export function createContacts(patterns) {
         const response =
           1 - Math.exp((-dt * (12 + 4 * tie.exposure)) / lengthFactor);
         const mass = wind * wind * tie.exposure;
+        const windward =
+          (1.1 -
+            0.83 * Math.sin(time * 2.3 - (x + origin) * 0.53 + tie.phase)) /
+          30;
         // Damped Verlet prediction. Intrinsic folds are the rest shape.
         for (let k = start; k <= end; k++) {
           const i = ix + k * 8;
@@ -225,10 +229,9 @@ export function createContacts(patterns) {
           }
           // Windward and sheltered phases alternately press the cloth
           // against the wire or peel it away. No motion at the knot.
-          out[i + 2] -=
-            freedom *
-            dt *
-            (1.1 - 0.83 * Math.sin(time * 2.3 - x * 0.53 + tie.phase));
+          // This is a rest displacement, not a velocity. Pin the wind
+          // phase to world space even when the camera changes spans.
+          out[i + 2] -= freedom * windward;
           if (k === start) out[i + 2] = max(0.013, out[i + 2]);
           const v = tie.pattern.steps[k];
           radius[k] = sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * lengthFactor;
