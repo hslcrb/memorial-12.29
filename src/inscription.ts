@@ -20,7 +20,7 @@ function paper() {
   return canvas.getContext("2d", { willReadFrequently: true });
 }
 
-type Writing = { message: string; ink?: string };
+type Writing = { message: string; ink?: string; hidden?: boolean };
 function stamp(ctx: CanvasRenderingContext2D, { message, ink }: Writing) {
   ctx.clearRect(0, 0, w, h);
   ctx.save();
@@ -48,7 +48,11 @@ function stamp(ctx: CanvasRenderingContext2D, { message, ink }: Writing) {
     );
   }
   ctx.restore();
-  return ctx.getImageData(0, 0, w, h).data;
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  // The scratch canvas must not retain the last visitor's writing.
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  return pixels;
 }
 
 function mask(width: number, height: number, depth: number) {
@@ -66,11 +70,48 @@ function mask(width: number, height: number, depth: number) {
 
 export function makeAtlas() {
   const texture = { value: mask(1, 1, 1) };
-  const occupant = new Array<string>(count);
+  const occupant = new Array<string | undefined>(count);
   let ctx: CanvasRenderingContext2D | null = null;
+  // A hidden address is still occupied. Unlike an empty tile it must never
+  // sample ink, even when a delayed fetch arrives while the camera is away.
+  // Retire the GPU copy immediately (there may be no draw while a dialog is
+  // open), and upload only layers with surviving ink on the next draw.
+  function retain(entries: ReadonlyMap<string, Writing>) {
+    if (!ctx) return;
+    let erased = false,
+      kept = false;
+    const map = texture.value;
+    for (let row = 0; row < count; row++) {
+      const id = occupant[row];
+      if (!id) continue;
+      const entry = entries.get(id);
+      if (entry && !entry.hidden) {
+        kept = true;
+        continue;
+      }
+      erased = true;
+      occupant[row] = undefined;
+      const start = (row % columns) * w + Math.floor(row / columns) * h * width;
+      for (let y = 0; y < h; y++) {
+        const i = start + y * width;
+        map.image.data.fill(0, i, i + w);
+      }
+    }
+    if (!erased) return;
+    map.dispose();
+    if (!kept) {
+      ctx = null;
+      texture.value = mask(1, 1, 1);
+      return;
+    }
+    map.clearLayerUpdates();
+    for (let row = 0; row < count; row++)
+      if (occupant[row]) map.addLayerUpdate(Math.floor(row / columns));
+    map.needsUpdate = true;
+  }
   function inscribe({ a, row }: { a: Address; row: number }, entry: Writing) {
     const id = key(a);
-    if (occupant[row] === id) return false;
+    if (entry.hidden || occupant[row] === id) return false;
     if (!ctx) {
       ctx = paper();
       if (!ctx) throw Error("Ink canvas unavailable");
@@ -92,7 +133,7 @@ export function makeAtlas() {
     texture.value.needsUpdate = true;
     return true;
   }
-  return { texture, inscribe };
+  return { texture, inscribe, retain };
 }
 
 export const inkHeader = `

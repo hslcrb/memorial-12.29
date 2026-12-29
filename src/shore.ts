@@ -257,7 +257,7 @@ export function makeShore(
     for (const { tie, color, entry, drawn } of strands) {
       if (!drawn) continue;
       const a = tie.a;
-      place(bundles[styleOf(a)], tie, color, !!entry);
+      place(bundles[styleOf(a)], tie, color, !!entry && !entry.hidden);
     }
     for (const mesh of bundles) {
       const { instanceCount, attributes } = mesh.geometry;
@@ -344,6 +344,7 @@ export function makeShore(
   }
 
   function refresh() {
+    atlas.retain(messages);
     if (!Number.isFinite(center)) return;
     layout = [];
     for (const [id, span] of tiles)
