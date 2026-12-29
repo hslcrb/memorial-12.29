@@ -93,3 +93,37 @@ test("never subtract through quota reset, delayed corrections or invalid status 
   now.counts.zones[0].api.push(now.counts.zones[0].api[0]);
   assert.throws(() => summarize(now.counts));
 });
+
+test("read, registration and confidential case series have separate denominators", () => {
+  const status = (edgeResponseStatus: number, count: number) => ({
+    dimensions: { edgeResponseStatus },
+    count,
+  });
+  const example = (n: number) => ({
+    ...snapshot("2026-12-29T00:00:00Z", n).counts,
+    zones: [
+      {
+        api: [status(200, n), status(201, n), status(429, 1)],
+        fatal: [],
+        read: [status(200, n)],
+        write: [status(201, n), status(429, 1)],
+        cases: [status(503, 1)],
+      },
+    ],
+  });
+  const result = summarize(example(3));
+  assert.equal(result.operations.state, "ok");
+  assert.equal(result.operations.write.limitedRatio, 0.25);
+  assert.equal(result.operations.read.limitedRatio, 0);
+  assert.equal(result.operations.cases.failedRatio, 1);
+  assert.equal(result.warnings.length, 2);
+  const prev = { time: "2026-12-29T00:00:00Z", counts: example(3) };
+  const next = { time: "2026-12-29T00:05:00Z", counts: example(5) };
+  const recent = interval(prev, next);
+  assert.equal(recent.state, "ok");
+  assert.equal(recent.operations.state, "ok");
+  assert.equal(recent.operations.write.total, 2);
+  assert.equal(recent.operations.cases.failedRatio, null);
+  next.counts.zones[0].write = [status(201, 5)];
+  assert.equal(interval(prev, next).state, "revised");
+});

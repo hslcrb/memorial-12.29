@@ -11,10 +11,17 @@ const query = `query($zone:String!,$ns:String!,$account:String!,$start:Time!,$en
   }
   zones(filter:{zoneTag:$zone}){
     api:httpRequestsAdaptiveGroups(limit:32,filter:{datetime_geq:$start,datetime_lt:$end,clientRequestHTTPHost:"memorial1229.kr",clientRequestPath:"/api/ribbons"}){count dimensions{edgeResponseStatus}}
+    read:httpRequestsAdaptiveGroups(limit:32,filter:{datetime_geq:$start,datetime_lt:$end,clientRequestHTTPHost:"memorial1229.kr",clientRequestPath:"/api/ribbons",clientRequestHTTPMethodName:"GET"}){count dimensions{edgeResponseStatus}}
+    write:httpRequestsAdaptiveGroups(limit:32,filter:{datetime_geq:$start,datetime_lt:$end,clientRequestHTTPHost:"memorial1229.kr",clientRequestPath:"/api/ribbons",clientRequestHTTPMethodName:"POST"}){count dimensions{edgeResponseStatus}}
+    cases:httpRequestsAdaptiveGroups(limit:32,filter:{datetime_geq:$start,datetime_lt:$end,clientRequestHTTPHost:"memorial1229.kr",clientRequestPath_in:["/api/reports","/api/appeals","/api/status"]}){count dimensions{edgeResponseStatus}}
     fatal:httpRequestsAdaptiveGroups(limit:1,filter:{datetime_geq:$start,datetime_lt:$end,clientRequestHTTPHost:"memorial1229.kr",edgeResponseStatus:522}){count}
   }
  }
 }`;
+type StatusGroup = {
+  dimensions: { edgeResponseStatus: number };
+  count: number;
+};
 type Totals = {
   accounts: {
     edge: { sum: { requests: number; errors: number } }[];
@@ -24,7 +31,10 @@ type Totals = {
     }[];
   }[];
   zones: {
-    api: { dimensions: { edgeResponseStatus: number }; count: number }[];
+    api: StatusGroup[];
+    read?: StatusGroup[];
+    write?: StatusGroup[];
+    cases?: StatusGroup[];
     fatal: { count: number }[];
   }[];
 };
@@ -39,6 +49,60 @@ function nonnegative(v: number) {
   if (!Number.isFinite(v) || v < 0) throw Error("invalid aggregate");
   return v;
 }
+function statusMap(rows: StatusGroup[]) {
+  if (rows.length >= 32) throw Error("status groups truncated");
+  const byCode = new Map<number, number>();
+  for (const row of rows) {
+    const code = row.dimensions.edgeResponseStatus;
+    if (!Number.isInteger(code) || code < 100 || code > 599 || byCode.has(code))
+      throw Error("invalid status");
+    byCode.set(code, nonnegative(row.count));
+  }
+  return byCode;
+}
+function breakdown(counts: Map<number, number>) {
+  let total = 0,
+    failed = 0;
+  for (const [status, n] of counts) {
+    total += n;
+    if (status >= 500) failed += n;
+  }
+  const limited = counts.get(429) ?? 0;
+  return {
+    total,
+    failed,
+    limited,
+    read: counts.get(200) ?? 0,
+    unchanged: counts.get(304) ?? 0,
+    created: counts.get(201) ?? 0,
+    limitedRatio: total ? limited / total : null,
+    failedRatio: total ? failed / total : null,
+  };
+}
+const groups = ["read", "write", "cases"] as const;
+function byOperation(
+  zone: Totals["zones"][number],
+  prior?: Totals["zones"][number],
+) {
+  // The original aggregate-only stdin export has no operation groups.
+  if (groups.every((k) => zone[k] === undefined))
+    return { state: "unavailable" as const };
+  const values = groups.map((k) => {
+    if (!zone[k]) throw Error("missing breakdown");
+    const current = statusMap(zone[k]);
+    if (prior && prior[k])
+      for (const [code, n] of statusMap(prior[k]))
+        current.set(code, (current.get(code) ?? 0) - n);
+    return current;
+  });
+  if (prior && groups.some((k) => !prior[k]))
+    return { state: "unavailable" as const };
+  if (values.some((m) => [...m.values()].some((n) => n < 0)))
+    return { state: "revised" as const };
+  const [read, write, cases] = values.map(breakdown);
+  return { state: "ok" as const, read, write, cases };
+}
+
 export function summarize(t: Totals, budget?: number, estimate?: number) {
   if (t.accounts.length !== 1 || t.zones.length !== 1)
     throw Error("missing scope");
@@ -52,14 +116,8 @@ export function summarize(t: Totals, budget?: number, estimate?: number) {
     api.length >= 32
   )
     throw Error("incomplete aggregates");
-  const seen = new Set<number>();
-  for (const row of api) {
-    const code = row.dimensions.edgeResponseStatus;
-    if (!Number.isInteger(code) || code < 100 || code > 599 || seen.has(code))
-      throw Error("invalid status");
-    seen.add(code);
-    nonnegative(row.count);
-  }
+  const all = breakdown(statusMap(api));
+  const groupsView = byOperation(t.zones[0]);
   // Missing aggregates must never produce a green result.
   const e = edge[0].sum,
     d = db[0].sum,
@@ -79,18 +137,14 @@ export function summarize(t: Totals, budget?: number, estimate?: number) {
   }
   if (nonnegative(e.errors) + nonnegative(d.errors) > 0)
     warnings.push("Worker/DO errors");
-  const count = (from: number, to = from) =>
-    api.reduce(
-      (n, { count, dimensions: { edgeResponseStatus: code } }) =>
-        n + (code >= from && code <= to ? nonnegative(count) : 0),
-      0,
-    );
-  const total = count(100, 599),
-    limited = count(429),
-    failed = count(500, 599);
   const timeout = fatal.reduce((n, g) => n + nonnegative(g.count), 0);
-  if (limited || failed || timeout)
+  if (all.limited || all.failed || timeout)
     warnings.push("check API 429/5xx and site 522");
+  if (
+    groupsView.state === "ok" &&
+    (groupsView.cases.limited || groupsView.cases.failed)
+  )
+    warnings.push("check case API 429/5xx");
   const costReady = budget !== undefined && estimate !== undefined;
   if (costReady) {
     if (!nonnegative(budget)) throw Error("budget must be positive");
@@ -100,15 +154,8 @@ export function summarize(t: Totals, budget?: number, estimate?: number) {
   return {
     usage,
     errors: { edge: e.errors, db: d.errors },
-    api: {
-      total,
-      limited,
-      failed,
-      unchanged: count(304),
-      created: count(201),
-      limitedRatio: total ? limited / total : null,
-      failedRatio: total ? failed / total : null,
-    },
+    api: all,
+    operations: groupsView,
     site522: timeout,
     objectMeanWallUs: d.requests ? nonnegative(d.wallTime) / d.requests : null,
     costReady,
@@ -149,6 +196,11 @@ export function interval(previous: Snapshot, current: Snapshot) {
     db: b.errors.db - a.errors.db,
     site522: b.site522 - a.site522,
   };
+  const operations = byOperation(
+    current.counts.zones[0],
+    previous.counts.zones[0],
+  );
+  if (operations.state === "revised") return { state: "revised" as const };
   const wall = walls(current.counts) - walls(previous.counts);
   if (
     [
@@ -159,25 +211,14 @@ export function interval(previous: Snapshot, current: Snapshot) {
     ].some((x) => x < 0)
   )
     return { state: "revised" as const };
-  const total = b.api.total - a.api.total;
-  const limited = b.api.limited - a.api.limited,
-    failed = b.api.failed - a.api.failed;
   return {
     state: "ok" as const,
     from: start.toISOString(),
     seconds,
     usage,
     errors,
-    api: {
-      total,
-      read: apiCounts.get(200) ?? 0,
-      unchanged: apiCounts.get(304) ?? 0,
-      created: apiCounts.get(201) ?? 0,
-      limited,
-      failed,
-      limitedRatio: total ? limited / total : null,
-      failedRatio: total ? failed / total : null,
-    },
+    api: breakdown(apiCounts),
+    operations,
     objectMeanWallUs: usage.object ? wall / usage.object : null,
     rowsReadPerObjectCall: usage.object ? usage.rowsRead / usage.object : null,
   };
@@ -208,7 +249,11 @@ async function collect() {
   });
   if (!r.ok) throw Error("metrics unavailable");
   const result = await r.json();
-  if (result.errors?.length) throw Error("incomplete response");
+  if (
+    result.errors?.length ||
+    groups.some((k) => !Array.isArray(result.data?.viewer?.zones?.[0]?.[k]))
+  )
+    throw Error("incomplete response");
   return { time: end, counts: result.data.viewer as Totals };
 }
 if (import.meta.main) {
