@@ -271,23 +271,34 @@ export function makeNoise() {
   texture.needsUpdate = true;
   return texture;
 }
+// One indexed stream, preserving the old four corners, blend order and
+// random sequence. Tiny two-triangle instances can each start a new SIMD
+// group in software. The low bits of the vertex ID encode the corner.
+export function dropGeometry(random = Math.random) {
+  const g = new T.BufferGeometry();
+  const seeds = new Float32Array(7200 * 4 * 3);
+  const indices = new Uint16Array(7200 * 6);
+  for (let i = 0; i < 7200; i++) {
+    const base = i * 4;
+    for (let c = 0; c < 3; c++) {
+      const n = random();
+      for (let j = 0; j < 4; j++) seeds[(base + j) * 3 + c] = n;
+    }
+    const off = i * 6;
+    indices[off] = indices[off + 3] = base;
+    indices[off + 1] = base + 1;
+    indices[off + 2] = indices[off + 4] = base + 2;
+    indices[off + 5] = base + 3;
+  }
+  g.setAttribute("position", new T.BufferAttribute(seeds, 3));
+  g.setIndex(new T.BufferAttribute(indices, 1));
+  return g;
+}
 function precipitation(scene: T.Scene, u: WeatherUniforms) {
   // A full-rain streak used to shade a square point sprite whose visible
   // width was only 1/11 of that square. Draw the same footprint directly
   // in clip space instead. The area expands back to a square for snow.
-  const g = new T.InstancedBufferGeometry();
-  g.setAttribute(
-    "position",
-    new T.Float32BufferAttribute(
-      [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0],
-      3,
-    ),
-  );
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  const locations = Float32Array.from({ length: 7200 * 3 }, () =>
-    Math.random(),
-  );
-  g.setAttribute("seed", new T.InstancedBufferAttribute(locations, 3));
+  const g = dropGeometry();
   const viewport = new T.Vector2();
   const drops = new T.Mesh(
     g,
@@ -296,12 +307,13 @@ function precipitation(scene: T.Scene, u: WeatherUniforms) {
       transparent: true,
       depthWrite: false,
       vertexShader: `
-      attribute vec3 seed;
       uniform float clockTime,snow,rain,fallDistance,fallDrift,budget,night;
       uniform vec2 viewport;
       varying float opacity;
       varying vec2 disc;
       void main(){
+        vec3 seed=position;
+        int corner=gl_VertexID & 3;
         float t=clockTime;
         float size=.57+.65*fract(seed.x*87.57);
         float gust=.034*sin(1.42*t+seed.y*6.);
@@ -317,7 +329,7 @@ function precipitation(scene: T.Scene, u: WeatherUniforms) {
         float d=length(p);
         opacity=(1.-smoothstep(5.,.47*span,d))*(.78*snow+.42*rain)*size;
         opacity*=mix(1.,(.46+.34*size)*smoothstep(.28,1.,d),night);
-        disc=position.xy;
+        disc=vec2(corner==1 || corner==2 ? .5 : -.5, corner>=2 ? .5 : -.5);
         if(d>=.47*span){gl_Position=vec4(2.,2.,2.,1.);return;}
         gl_Position=projectionMatrix*viewMatrix*vec4(p+cameraPosition,1.);
         float pixels=(snow*(4.6+night*.98)+rain*25.)*size*clamp(5./max(.01,d),.55,2.);
@@ -332,6 +344,7 @@ function precipitation(scene: T.Scene, u: WeatherUniforms) {
       }`,
     }),
   );
+  drops.name = "precip";
   drops.frustumCulled = false;
   drops.onBeforeRender = (renderer) => {
     renderer.getDrawingBufferSize(viewport);
@@ -498,7 +511,7 @@ export async function makeWeather(
     sun.shadow.mapSize.set(size, size);
     // Three keeps an existing target when only mapSize changes.
     sun.shadow.map?.setSize(size, size);
-    drops.geometry.instanceCount = [7200, 3800, 2400][level];
+    drops.geometry.setDrawRange(0, 6 * [7200, 3800, 2400][level]);
     invalidate();
   }
   setBudget(initialBudget);
