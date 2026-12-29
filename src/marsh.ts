@@ -108,11 +108,188 @@ function adapt<M extends T.Material>(
   return material;
 }
 
+// A shadow can still be on the path when its caster has left the screen.
+// Intersect the allowed light travel interval across all six camera planes.
+// Each plane sees the support point of the box, translated along (-.47,-h,1).
+export function inView(
+  frustum: T.Frustum,
+  box: T.Box3,
+  cast: boolean,
+  h: number,
+) {
+  if (!cast) return frustum.intersectsBox(box);
+  let begin = 0,
+    end = Math.max(0, (box.max.y + 0.55) / h);
+  const { min, max } = box;
+  for (const plane of frustum.planes) {
+    const { x, y, z } = plane.normal;
+    const edge =
+      plane.constant +
+      x * (x > 0 ? max.x : min.x) +
+      y * (y > 0 ? max.y : min.y) +
+      z * (z > 0 ? max.z : min.z);
+    const rate = z - 0.47 * x - h * y;
+    if (rate > 0) begin = Math.max(begin, -edge / rate);
+    else if (rate < 0) end = Math.min(end, -edge / rate);
+    else if (edge < 0) return false;
+    if (begin > end) return false;
+  }
+  return true;
+}
+
+// Build conservative boxes for complete source triangles. Vertex attributes,
+// shade, UVs and the Blender diagonals do not change as a cell enters view.
+function patches(geometry: T.BufferGeometry, name: string) {
+  const { position: p, _bend: bend } = geometry.attributes;
+  const idx = geometry.index!.array;
+  const cells = new Map<number, { box: T.Box3; ids: number[]; flex: number }>();
+  const point = new T.Vector3();
+  const fence = name === "Frame" || name === "Wire";
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i];
+    const key =
+      Math.floor(p.getX(a) * (fence ? 3 : 1)) * 64 + Math.floor(p.getZ(a));
+    let cell = cells.get(key);
+    if (!cell) cells.set(key, (cell = { box: new T.Box3(), ids: [], flex: 0 }));
+    for (let j = i; j < i + 3; j++) {
+      const id = idx[j];
+      cell.ids.push(id);
+      cell.box.expandByPoint(point.fromBufferAttribute(p, id));
+      if (bend) cell.flex = Math.max(cell.flex, bend.getX(id));
+    }
+  }
+  return Array.from(cells.values(), ({ box, ids, flex: b }) => {
+    // Bounds of bank + blades above, including a gust of strength 2.2.
+    if (!fence)
+      box.expandByVector(
+        new T.Vector3(
+          0.24 + 0.1 * b + 0.31 * b * b,
+          (box.max.z > 3.4 ? 0.92 : 0.04) + 0.23 * b + 0.1 * b * b,
+          0.44 + 0.15 * b,
+        ),
+      );
+    return { box, ids: Uint16Array.from(ids) };
+  });
+}
+
+function clipping(coast: T.Object3D) {
+  const cache = new Map<T.BufferGeometry, ReturnType<typeof patches>>();
+  const capacities = new Map<string, number>();
+  for (const mesh of coast.children)
+    if (mesh instanceof T.Mesh && mesh.geometry.index)
+      capacities.set(mesh.name, mesh.geometry.index.count);
+  const pool = new Map<string, T.BufferGeometry[]>();
+  const entries = new Map<
+    T.Mesh,
+    {
+      source: T.BufferGeometry;
+      enabled: boolean;
+      out?: T.BufferGeometry;
+      last?: T.BufferGeometry;
+      mask: boolean[];
+    }
+  >();
+  const world = new T.Box3();
+  function use(mesh: T.Mesh) {
+    const source: T.BufferGeometry = mesh.geometry;
+    if (!source.index || source.attributes.position.count >= 65536) return;
+    if (!cache.has(source)) {
+      cache.set(source, patches(source, mesh.name));
+      capacities.set(
+        mesh.name,
+        Math.max(source.index.count, capacities.get(mesh.name) ?? 0),
+      );
+    }
+    const state = entries.get(mesh);
+    if (state) {
+      state.source = source;
+      state.enabled = mesh.visible;
+    } else entries.set(mesh, { source, enabled: mesh.visible, mask: [] });
+  }
+  function trim(group: T.Object3D, frustum: T.Frustum, sun: number) {
+    for (const m of group.children) {
+      if (!(m instanceof T.Mesh)) continue;
+      const state = entries.get(m);
+      if (!state || !state.enabled) continue;
+      const { source, mask } = state,
+        cells = cache.get(source)!;
+      let changed = state.last !== source,
+        count = 0;
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
+        world.copy(cell.box).translate(group.position);
+        const visible = inView(frustum, world, m.castShadow, sun);
+        if (mask[i] !== visible) changed = true;
+        mask[i] = visible;
+        if (visible) count += cell.ids.length;
+      }
+      m.visible = count > 0;
+      state.last = source;
+      if (!count || count === source.index!.count) {
+        m.geometry = source;
+        continue;
+      }
+      if (!state.out) {
+        const out = (state.out =
+          pool.get(m.name)?.pop() ?? new T.BufferGeometry());
+        for (const [key, value] of Object.entries(source.attributes))
+          out.setAttribute(key, value);
+        out.boundingSphere = source.boundingSphere;
+        changed = true;
+      }
+      const out = (m.geometry = state.out);
+      if (!changed) continue;
+      // One reusable index per visible mesh, not one draw call per cell.
+      if (!out.index) {
+        const full = capacities.get(m.name) ?? source.index!.count;
+        out.setIndex(
+          new T.BufferAttribute(new Uint16Array(full), 1).setUsage(
+            T.DynamicDrawUsage,
+          ),
+        );
+      }
+      const index = out.index!;
+      let k = 0;
+      for (let j = 0; j < cells.length; j++) {
+        if (!mask[j]) continue;
+        const ids = cells[j].ids;
+        index.array.set(ids, k);
+        k += ids.length;
+      }
+      index.clearUpdateRanges();
+      index.addUpdateRange(0, k);
+      index.needsUpdate = true;
+      out.setDrawRange(0, k);
+    }
+  }
+  function release(group: T.Object3D) {
+    for (const m of group.children) {
+      if (!(m instanceof T.Mesh)) continue;
+      const state = entries.get(m);
+      if (!state) continue;
+      if (state.out) {
+        if (!pool.has(m.name)) pool.set(m.name, []);
+        pool.get(m.name)!.push(state.out);
+      }
+      entries.delete(m);
+    }
+  }
+  function dispose() {
+    for (const list of pool.values()) for (const geo of list) geo.dispose();
+    for (const state of entries.values()) state.out?.dispose();
+    entries.clear();
+    cache.clear();
+    pool.clear();
+  }
+  return { use, trim, release, dispose };
+}
+
 export function prepareMarsh(
   coast: T.Object3D,
   u: Partial<ShoreUniforms>,
   compact = false,
 ) {
+  const crop = clipping(coast);
   const depths = new Map<string, T.MeshDepthMaterial>();
   const levels = new Map<string, T.BufferGeometry[]>();
   const clearing = new Map<string, T.BufferGeometry[]>();
@@ -148,6 +325,14 @@ export function prepareMarsh(
       depths.set(name, adapt(depth, name, u, true));
     }
   }
+  dress.trim = crop.trim;
+  dress.release = crop.release;
+  dress.casts = (name: string, level: number) =>
+    name !== "Ground" &&
+    (!compact ||
+      (name !== "Grass" &&
+        name !== "Rocks" &&
+        (level !== 2 || name !== "Reeds")));
   function dress(group: T.Object3D) {
     for (const m of group.children) {
       if (depths.has(m.name)) m.customDepthMaterial = depths.get(m.name);
@@ -160,15 +345,27 @@ export function prepareMarsh(
     const detail =
       range <= 1 ? 0 : range >= (level === 0 ? 5 : level === 1 ? 4 : 3) ? 2 : 1;
     for (const m of group.children) {
+      if (!(m instanceof T.Mesh) || !m.name) continue;
+      m.visible = true;
       if (m.name === "Wire" || m.name === "Grass" || m.name === "Rocks")
         m.visible = range <= 5 - level;
       if (m.name === "Reeds") m.visible = range <= 7 - level;
       const variants =
         (group.position.x === 0 && clearing.get(m.name)) || levels.get(m.name);
-      if (variants && m instanceof T.Mesh) m.geometry = variants[detail];
+      if (variants) {
+        const plant = m.name === "Reeds" || m.name === "Grass";
+        const grade =
+          compact && plant && level === 2 ? Math.min(detail + 1, 2) : detail;
+        m.geometry = variants[grade];
+      } else if (compact) {
+        const original = coast.getObjectByName(m.name);
+        if (original instanceof T.Mesh) m.geometry = original.geometry;
+      }
+      if (compact) crop.use(m);
     }
   };
   dress.dispose = () => {
+    crop.dispose();
     for (const material of depths.values()) material.dispose();
     const all = new Set([...clearing.values(), ...levels.values()].flat());
     for (const geometry of all) geometry.dispose();

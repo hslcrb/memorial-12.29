@@ -179,3 +179,76 @@ test("phone culling retains every on-screen anchor and reuses near buffers acros
     shore.dispose();
   }
 });
+
+test("mobile patch clipping keeps every visible wire face at both budgets and reuses the index", async () => {
+  const { PerspectiveCamera, Frustum, Matrix4, Vector3 } =
+    await import("three");
+  const clip = new Frustum(),
+    matrix = new Matrix4(),
+    v = new Vector3();
+  const camera = new PerspectiveCamera(75.6, 390 / 844, 0.035, 750);
+  const bank = prepareMarsh(scene.clone(), {}, true);
+  const g = scene.clone();
+  bank(g);
+  const wire = g.getObjectByName("Wire");
+  assert.ok(wire instanceof Mesh);
+  const full = mesh(scene, "Wire");
+  const p = full.attributes.position,
+    ids = full.index.array;
+  const pool = new Set();
+  let checked = 0;
+  const vertices = new Uint8Array(p.count);
+  try {
+    for (let i = 0; i < 24; i++) {
+      const level = 1 + (i % 2);
+      camera.position.set(0.34, 1.63, 1.44);
+      camera.rotation.set(-0.225, -0.16 * i, 0, "YXZ");
+      camera.aspect = i % 3 === 2 ? 844 / 390 : 390 / 844;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      clip.setFromProjectionMatrix(
+        matrix.multiplyMatrices(
+          camera.projectionMatrix,
+          camera.matrixWorldInverse,
+        ),
+      );
+      bank.lod(g, 0, level);
+      wire.castShadow = i % 3 === 1;
+      bank.trim(g, clip, level === 1 ? 0.95 : 0.35);
+      const current = mesh(g, "Wire");
+      if (current !== full) pool.add(current.id);
+      const count = wire.visible
+        ? Math.min(current.index.count, current.drawRange.count)
+        : 0;
+      assert.ok(count <= current.index.count);
+      if (!i) assert.ok(count < full.index.count * 0.55);
+      const sent = new Set<number>();
+      const code = (a: ArrayLike<number>, j: number) =>
+        a[j] + p.count * (a[j + 1] + p.count * a[j + 2]);
+      for (let j = 0; j < count; j += 3) sent.add(code(current.index.array, j));
+      for (let j = 0; j < p.count; j++)
+        vertices[j] = Number(clip.containsPoint(v.fromBufferAttribute(p, j)));
+      for (let j = 0; j < ids.length; j += 3)
+        if (vertices[ids[j]] || vertices[ids[j + 1]] || vertices[ids[j + 2]]) {
+          assert.ok(sent.has(code(ids, j)));
+          checked++;
+        }
+    }
+    assert.equal(pool.size, 1);
+    assert.ok(checked > 10000);
+  } finally {
+    bank.release(g);
+    bank.dispose();
+  }
+});
+
+test("the view keeps shadows cast into frame by hidden objects", async () => {
+  const { inView } = await import("../src/marsh.ts");
+  const { Frustum, Box3, Vector3, Matrix4 } = await import("three");
+  const clip = new Frustum().setFromProjectionMatrix(new Matrix4());
+  const box = new Box3(new Vector3(1.1, 0.9, -1.1), new Vector3(1.2, 1, -1));
+  assert.equal(inView(clip, box, false, 0.35), false);
+  assert.equal(inView(clip, box, true, 0.35), true);
+  box.translate(new Vector3(4, 0, 0));
+  assert.equal(inView(clip, box, true, 0.35), false);
+});
