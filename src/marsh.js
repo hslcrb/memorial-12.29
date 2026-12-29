@@ -1,4 +1,5 @@
 import * as T from "three";
+import { markerClearing } from "./coast-lod.js";
 
 // Evaluate one continuous field for soil, shale and rooted plants. Displacing
 // the edges by tile index would open a crack at each six-metre boundary.
@@ -103,6 +104,7 @@ function adapt(material, name, u, depth = false) {
 
 export function prepareMarsh(coast, u) {
   const depths = new Map();
+  const clearing = new Map();
   for (const { name, material, geometry } of coast.children) {
     for (const map of [
       material.map,
@@ -116,6 +118,8 @@ export function prepareMarsh(coast, u) {
     // Include the full range of wind and contour displacement when culling.
     geometry.computeBoundingSphere();
     geometry.boundingSphere.radius += 1.5;
+    if (name === "Reeds" || name === "Grass")
+      clearing.set(name, markerClearing(geometry));
     if (name !== "Ground") {
       const depth = new T.MeshDepthMaterial({
         depthPacking: T.RGBADepthPacking,
@@ -126,6 +130,8 @@ export function prepareMarsh(coast, u) {
   }
   return (group) => {
     for (const m of group.children) {
+      if (group.position.x === 0 && clearing.has(m.name))
+        m.geometry = clearing.get(m.name);
       if (depths.has(m.name)) m.customDepthMaterial = depths.get(m.name);
     }
   };
