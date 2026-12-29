@@ -1,4 +1,5 @@
 import * as T from "three";
+import { shadowCadence, shadowSize, tideIndices } from "./weather-budget.js";
 
 const durations = [190, 85, 140, 92, 73];
 export function climateAt(time) {
@@ -25,7 +26,7 @@ export function spring({ bend, speed }, load, dt) {
 const skyCode = `
 uniform sampler2D evening, blue, cloud;
 uniform vec3 mist;
-uniform float clearDay,dawn,rain,snow,clockTime,sun;
+uniform float budget, clearDay,dawn,rain,snow,clockTime,sun;
 const float PI=3.14159265;
 // Give clouds a little local contrast in the sky. Their low frequencies
 // alone survive reflection by thousands of unresolved surface ripples.
@@ -74,17 +75,21 @@ varying vec2 slope;
 void addWave(inout vec3 wave, vec2 p, vec2 k, float amplitude, float phase) {
   float a=dot(k,p)-sqrt(9.81*length(k))*clockTime+phase;
   // A second harmonic sharpens the windward edge of a breaking crest.
-  wave+=amplitude*vec3(sin(a)-.16*cos(2.*a),k*(cos(a)+.32*sin(2.*a)));
+  float s=sin(a),c=cos(a);
+  wave+=amplitude*vec3(s-.16*(1.-2.*s*s),k*(c+.64*s*c));
 }
 void main(){
   vec3 p=(modelMatrix*vec4(position,1.)).xyz;
   vec3 wave=vec3(0.);
+  float dist=distance(cameraPosition,p);
+  if(dist<90.) {
   addWave(wave,p.xz,vec2(.22,.83),.148,1.4);
   addWave(wave,p.xz,vec2(-.61,1.14),.104,2.7);
   addWave(wave,p.xz,vec2(.89,1.55),.071,.37);
   addWave(wave,p.xz,vec2(-1.68,.87),.042,4.9);
   addWave(wave,p.xz,vec2(.39,2.48),.045,3.1);
-  wave*=(1.+rain*.50)*(1.-smoothstep(29.,90.,distance(cameraPosition,p)));
+  wave*=(1.+rain*.50)*(1.-smoothstep(29.,90.,dist));
+  }
   p.y=-2.7+wave.x;
   slope=wave.yz;
   point=p;
@@ -107,7 +112,8 @@ void main(){
   vec2 q=p+.21*slope+.11*a.xy;
   vec3 b=chop(q*vec2(.086,.143)+t*vec2(.027,-.076));
   vec3 c=chop((q+.031*b.xy)*vec2(.265,.338)-t*vec2(.073,.134));
-  vec3 f=chop(p*vec2(.64,.95)+t*vec2(.125,-.269));
+  vec3 f=c;
+  if(budget<1.5||rain>.0) f=chop(p*vec2(.64,.95)+t*vec2(.125,-.269));
   vec2 capillary=.26*a.xy+.18*b.xy+.14*c.xy+(.09+rain*.17)*f.xy;
   // Across a grazing surface the pixel footprint is many times longer
   // than it is wide. Retain distant bands of crossed swell under the haze.
@@ -144,7 +150,16 @@ void main(){
   float web=1.-smoothstep(.04,.22,bubbles);
   float froth=clamp(edge*(.32+.57*web+.39*f.z)+wash*(.21+.51*web+.33*c.z),0.,1.);
   color=mix(color,vec3(.88,.94,.95)*(1.-rain*.21),froth);
-  vec3 haze=atmosphere(normalize(vec3(ray.x,.008,ray.z)),false);
+  // Keep the detailed plate in the reflection. A low-frequency colour
+  // suffices for the veil of air between the viewer and the horizon.
+  vec3 haze;
+  if(budget<.5) haze=atmosphere(normalize(vec3(ray.x,.008,ray.z)),false);
+  else {
+    float amber=1.-snow-rain-clearDay;
+    vec3 warm=mix(vec3(.94,.765,.70),vec3(.93,.71,.70),dawn);
+    warm+=vec3(.115,.039,.018)*path;
+    haze=mix(mist,warm,amber*(1.-smoothstep(-.69,0.,ray.z)));
+  }
   float fog=1.-exp(-d*(.0044+.013*rain+.018*snow));
   color=mix(color,haze,fog*.84);
   gl_FragColor=vec4(color,1.);
@@ -240,7 +255,17 @@ function precipitation(scene, u) {
   scene.add(drops);
   return drops;
 }
-export async function makeWeather(scene, air, camera) {
+function downsample(image, width) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = width / 2;
+  const ctx = canvas.getContext("2d", { alpha: false });
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, width, width / 2);
+  return canvas;
+}
+
+export async function makeWeather(scene, air, camera, compact = false) {
   const loader = new T.TextureLoader();
   const u = {};
   for (const name of [
@@ -252,11 +277,16 @@ export async function makeWeather(scene, air, camera) {
     "rain",
     "sun",
     "wind",
+    "budget",
   ])
     u[name] = { value: 0 };
   await Promise.all(
     ["evening", "blue", "cloud"].map(async (name) => {
       const tex = await loader.loadAsync("/" + name + ".jpg");
+      // Keep the sharpest plate at the horizon while capping all three
+      // mip chains at a combined ~16 MiB of RGBA8 on small screens.
+      if (compact)
+        tex.image = downsample(tex.image, name === "evening" ? 2048 : 1024);
       tex.wrapS = T.RepeatWrapping;
       u[name] = { value: tex };
     }),
@@ -264,10 +294,7 @@ export async function makeWeather(scene, air, camera) {
   u.noiseField = { value: makeNoise() };
   u.mist = { value: new T.Color() };
   // Use a low-resolution plate for the broad reflection in brushed metal.
-  const envCanvas = document.createElement("canvas");
-  envCanvas.width = 512;
-  envCanvas.height = 256;
-  envCanvas.getContext("2d").drawImage(u.evening.value.image, 0, 0, 512, 256);
+  const envCanvas = downsample(u.evening.value.image, compact ? 256 : 512);
   const environment = new T.CanvasTexture(envCanvas);
   environment.mapping = T.EquirectangularReflectionMapping;
   environment.colorSpace = T.SRGBColorSpace;
@@ -279,12 +306,15 @@ export async function makeWeather(scene, air, camera) {
     uniforms: u,
     side: T.DoubleSide,
     depthWrite: false,
-    vertexShader: `varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    vertexShader: `varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w; }`,
     fragmentShader:
       skyCode +
       `varying vec3 dir;void main(){gl_FragColor=vec4(atmosphere(normalize(dir),true),1.);}`,
   });
-  sky.renderOrder = -5;
+  // Draw the masked land and ribbons before the sea, then fill only
+  // uncovered pixels of sky. The depth at infinity keeps distant waves.
+  sky.renderOrder = 3;
+  ocean.renderOrder = 2;
   ocean.material = new T.ShaderMaterial({
     uniforms: u,
     side: T.DoubleSide,
@@ -300,8 +330,7 @@ export async function makeWeather(scene, air, camera) {
     (c) => new T.Color(c),
   );
   sun.castShadow = true;
-  const res = innerWidth < 650 ? 1024 : 2048;
-  sun.shadow.mapSize.set(res, res);
+  sun.shadow.autoUpdate = false;
   sun.shadow.radius = 1.25;
   Object.assign(sun.shadow.camera, {
     left: -8,
@@ -317,8 +346,29 @@ export async function makeWeather(scene, air, camera) {
   const sunTint = new T.Color(0xfff6ed);
   let springState = { bend: 0.78, speed: 0 },
     lastTime = 0;
+  const grid = ocean.geometry;
+  const indices = [grid.index];
+  let shadowAt = -Infinity,
+    shadowX = Infinity,
+    shadowTilt = -1;
+  function invalidate() {
+    sun.shadow.needsUpdate = true;
+  }
+  function setBudget(level) {
+    level = Math.min(2, Math.max(0, level | 0));
+    u.budget.value = level;
+    indices[level] ??= tideIndices(grid, level);
+    grid.setIndex(indices[level]);
+    const size = shadowSize(level);
+    sun.shadow.mapSize.set(size, size);
+    drops.geometry.setDrawRange(0, [7200, 4800, 3300][level]);
+    invalidate();
+  }
+  setBudget(compact ? 1 : 0);
   return {
     u,
+    invalidate,
+    setBudget,
     update(time, season) {
       const { start, end, mix } = climateAt(season);
       ["dawn", "clearDay", "snow", "rain"].forEach((name, i) => {
@@ -344,6 +394,17 @@ export async function makeWeather(scene, air, camera) {
       scene.fog.color.copy(haze[start]).lerp(haze[end], mix);
       u.mist.value.copy(scene.fog.color).convertLinearToSRGB();
       scene.fog.density = 0.042 + snow * 0.029 + storm * 0.041;
+      if (
+        sun.shadow.needsUpdate ||
+        time - shadowAt >= shadowCadence(u.budget.value) - 1e-6 ||
+        Math.abs(camera.position.x - shadowX) > 0.1 ||
+        Math.abs(shadowTilt - u.clearDay.value) > 0.008
+      ) {
+        invalidate();
+        shadowAt = time;
+        shadowX = camera.position.x;
+        shadowTilt = u.clearDay.value;
+      }
       sun.position.set(
         camera.position.x + 4.7,
         3.5 + u.clearDay.value * 6,
