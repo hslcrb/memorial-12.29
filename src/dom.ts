@@ -1,0 +1,74 @@
+// The server component owns all controls. Check each tag before wiring its
+// native API, so a missing/mismatched control fails at startup with its id.
+const controls = {
+  "memorial-marker": "dialog",
+  "marker-close": "button",
+  "marker-heading": "h2",
+  "marker-figure": "figure",
+  "marker-picture": "img",
+  "marker-return": "button",
+  place: "canvas",
+  guide: "p",
+  help: "button",
+  status: "output",
+  pointer: "div",
+  loading: "div",
+  "loading-ribbon": "img",
+  sheet: "dialog",
+  close: "button",
+  swatch: "div",
+  title: "h1",
+  info: "div",
+  written: "button",
+  near: "button",
+  new: "button",
+  "marker-find": "button",
+  "marker-back": "button",
+  weather: "select",
+  still: "input",
+  write: "form",
+  colors: "fieldset",
+  choices: "div",
+  custom: "input",
+  "entry-mode": "div",
+  "mode-type": "button",
+  "mode-hand": "button",
+  typed: "div",
+  text: "input",
+  count: "small",
+  "pen-pad": "div",
+  neat: "input",
+  "neat-note": "span",
+  zoom: "button",
+  "zoom-label": "span",
+  paper: "canvas",
+  "paper-hint": "span",
+  pan: "div",
+  left: "button",
+  right: "button",
+  undo: "button",
+  redo: "button",
+  "pen-count": "small",
+  restart: "button",
+  review: "button",
+  read: "div",
+  word: "blockquote",
+  "ink-view": "div",
+  "written-ink": "canvas",
+  confirm: "div",
+  warning: "p",
+  back: "button",
+  save: "button",
+  beside: "button",
+  error: "p",
+} as const satisfies Record<string, keyof HTMLElementTagNameMap>;
+
+type ControlId = keyof typeof controls;
+type Control<K extends ControlId> = HTMLElementTagNameMap[(typeof controls)[K]];
+
+export const $ = <K extends ControlId>(id: K): Control<K> => {
+  const element = document.getElementById(id);
+  if (element?.localName !== controls[id])
+    throw new Error("Missing " + controls[id] + "#" + id);
+  return element as Control<K>;
+};
