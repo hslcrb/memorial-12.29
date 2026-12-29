@@ -12,6 +12,7 @@
     "art": "blender -b -t 3 --python-exit-code 1 -P art/coast.py && blender -b -t 3 --python-exit-code 1 -P art/air.py && blender -b -t 1 --python-exit-code 1 -P art/marker.py && blender -b -t 2 --python-exit-code 1 -P art/milky.py",
     "check:browser": "node scripts/browser.ts",
     "check:night": "node scripts/night.ts",
+    "check:sky": "node scripts/sky-cycle.ts",
     "check:notice": "node scripts/notice.ts",
     "check:shared": "node scripts/same-shore.ts",
     "check:pen": "tsx scripts/pen.ts",
