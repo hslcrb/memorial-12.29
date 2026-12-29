@@ -100,6 +100,28 @@ try {
   await p.waitForFunction(
     () => document.querySelector<HTMLInputElement>("#receipt")?.value === "",
   );
+  // Step away and back, then drop selection by walking. Check the live
+  // region in the same task, before the normal 3.2 second timeout can run.
+  const keyboard = await p.evaluate(() => {
+    const status = document.querySelector("#status")!;
+    for (const key of ["]", "[", "w"])
+      window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "w" }));
+    const before = status.textContent;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    return [before, status.textContent];
+  });
+  assert.deepEqual(keyboard, [text, ""]);
+  const fresh = p.waitForResponse(
+    (r) => r.url().includes("/api/ribbons?") && r.status() === 200,
+  );
+  await visibility(false);
+  await fresh;
+  await p.locator("#place").waitFor({ state: "visible" });
   await p.keyboard.press("Shift+BracketRight");
   await p.locator("#word").filter({ hasText: text }).waitFor();
   await visibility(true);
