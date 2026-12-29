@@ -4,7 +4,7 @@
 
 ## 리본 한 장의 주소
 
-[위치 계산](../src/slots.js)과 SQLite의 [기존 표](../migrations/0001_ribbons.sql), [추가 표](../migrations/0002_extra.sql)는 다음 네 값을 공유한다. 빈 리본과 아직 천이 없는 자리는 화면에서 계산한다. 데이터베이스에는 글이 들어온 자리만 한 행씩 생긴다.
+[위치 계산](../src/slots.ts)과 SQLite의 [기존 표](../migrations/0001_ribbons.sql), [추가 표](../migrations/0002_extra.sql)는 다음 네 값을 공유한다. 빈 리본과 아직 천이 없는 자리는 화면에서 계산한다. 데이터베이스에는 글이 들어온 자리만 한 행씩 생긴다.
 
 | 열 | 형식 | 의미 |
 | --- | --- | --- |
@@ -21,7 +21,7 @@
 
 [세 번째 마이그레이션](../migrations/0003_handwriting.sql)은 `handwriting` 표를 추가한다. 앞의 세 열은 글자와 같고 마지막 열은 `ink`다. 0–191번을 모두 받되 새 색을 고르는 곳은 32–47번으로 같다. 기존 두 표를 조회해 비어 있을 때에만 삽입한다. 반대 방향의 트리거도 있어 예전 화면이 저장하는 글자도 새 손글씨 자리를 덮지 못한다. 같은 주소에 다른 종류의 글을 동시에 보내도 먼저 들어간 것만 남는다.
 
-접두 문자 `1`은 ‘정갈하게’를 켠 상태이고 `0`은 끈 상태다. 마침표가 획을 구분한다. 획마다 한 점 이상, 총 128획과 1,500점까지 받는다. 가로 0–1023, 세로 0–255를 18비트 안에 담고 위에서부터 6비트씩 세 글자로 나눈다. 알파벳은 대문자, 소문자, 숫자, 붙임표, 밑줄 순이다. [읽고 쓰는 코드](../src/hand.js)는 같은 좌표로 보정된 곡선과 원래 선을 그릴 수 있다. 판 위의 좌표와 획 순서는 공개된다. 필압과 시각, 입력 장치 식별자, 화면 좌표는 저장하지 않는다. 손글씨의 내용은 문자 필터를 거치지 않는다.
+접두 문자 `1`은 ‘정갈하게’를 켠 상태이고 `0`은 끈 상태다. 마침표가 획을 구분한다. 획마다 한 점 이상, 총 128획과 1,500점까지 받는다. 가로 0–1023, 세로 0–255를 18비트 안에 담고 위에서부터 6비트씩 세 글자로 나눈다. 알파벳은 대문자, 소문자, 숫자, 붙임표, 밑줄 순이다. [읽고 쓰는 코드](../src/hand.ts)는 같은 좌표로 보정된 곡선과 원래 선을 그릴 수 있다. 판 위의 좌표와 획 순서는 공개된다. 필압과 시각, 입력 장치 식별자, 화면 좌표는 저장하지 않는다. 손글씨의 내용은 문자 필터를 거치지 않는다.
 
 ## 각자 걸으며 같은 글을 읽는 방식
 
@@ -31,7 +31,7 @@
 
 ## 같은 출처의 HTTP API
 
-[Worker](../worker/index.js)는 `/api/ribbons`를 처리한다. 브라우저가 보내는 `Origin`과 `Sec-Fetch-Site`를 확인하며 교차 출처 접근 권한을 부여하지 않는다. 두 헤더가 없는 일반 HTTP 클라이언트도 접근할 수 있는 공개 API다. 응답은 캐시하지 않는다.
+[Worker](../worker/index.ts)는 `/api/ribbons`를 처리한다. 브라우저가 보내는 `Origin`과 `Sec-Fetch-Site`를 확인하며 교차 출처 접근 권한을 부여하지 않는다. 두 헤더가 없는 일반 HTTP 클라이언트도 접근할 수 있는 공개 API다. 응답은 캐시하지 않는다.
 
 - `GET /api/ribbons?from=-5&to=5`는 양 끝을 포함해 최대 21개 구간을 읽는다. `from`과 `to`를 각각 한 번씩 보낸다. `200` 응답의 `ribbons` 배열은 구간 번호와 자리 번호 순서다. 비어 있으면 `{"ribbons":[]}`를 받는다.
 - `POST /api/ribbons`는 UTF-8로 인코딩한 `application/json` 본문을 글자일 때 최대 2,048바이트, 손글씨일 때 최대 5,120바이트까지 받는다. 다음은 로컬 시험용 본문이다.
@@ -53,14 +53,14 @@
 
 ## 로컬 검증
 
-- Node.js 24에서 `npm run dev`와 빌드 후 `npm run preview`는 [같은 로컬 SQLite 파일](../worker/local.js)인 `.cache/ribbons.sqlite`를 쓴다. `MEMORIAL_DB=:memory: npm run dev`로 실행하면 서버를 종료할 때 시험 글이 사라진다. Vite에서는 운영 저장소에 연결하지 않고 횟수 제한을 생략한다.
-- `node --test test/store.test.js test/vite.test.js test/production.test.js`로 SQL 제약, 등록 경합, 실패 응답과 두 Vite 서버의 HTTP 동작을 검사한다. [운영 번들 시험](../test/production.test.js)은 Miniflare에서 임시 저장소와 실제 Workers 런타임을 사용해 등록 제한과 재시작 후 보존까지 검사한다. 운영 확인에는 GET만 쓴다.
+- Node.js 24에서 `npm run dev`와 빌드 후 `npm run preview`는 [같은 로컬 SQLite 파일](../worker/local.ts)인 `.cache/ribbons.sqlite`를 쓴다. `MEMORIAL_DB=:memory: npm run dev`로 실행하면 서버를 종료할 때 시험 글이 사라진다. [Next.js 개발 서버](../scripts/dev.ts)와 [정적 미리보기](../scripts/preview.ts)는 운영 저장소에 연결하지 않고 횟수 제한을 생략한다.
+- `node --import tsx --test test/store.test.ts test/local.test.ts test/production.test.ts`로 SQL 제약, 등록 경합, 실패 응답과 [두 로컬 서버의 리본 API 응답](../test/local.test.ts)을 검사한다. [운영 번들 시험](../test/production.test.ts)은 Miniflare에서 임시 저장소와 실제 Workers 런타임을 사용해 등록 제한과 재시작 후 보존까지 검사한다. 운영 확인에는 GET만 쓴다.
 
 ## Cloudflare 운영 구성
 
-[운영 진입점](../worker/production.js)은 `/api/ribbons` 요청을 한 개의 SQLite 기반 Durable Object에 보낸다. 이 객체가 [공통 API](../worker/index.js)를 실행한다. 쓰기 직후 같은 자리의 글을 확인할 수 있도록 읽기 캐시는 두지 않는다. 모든 구간의 요청이 한 객체에 모이므로 방문자가 많아지면 요청 지연과 저장 용량을 확인한다.
+[운영 진입점](../worker/production.ts)은 `/api/ribbons` 요청을 한 개의 SQLite 기반 Durable Object에 보낸다. 이 객체가 [공통 API](../worker/index.ts)를 실행한다. 쓰기 직후 같은 자리의 글을 확인할 수 있도록 읽기 캐시는 두지 않는다. 모든 구간의 요청이 한 객체에 모이므로 방문자가 많아지면 요청 지연과 저장 용량을 확인한다.
 
-1. `node scripts/worker.mjs`로 Worker와 SQL을 단일 ES 모듈 `.cache/worker.js`로 묶는다. [빌드 스크립트](../scripts/worker.mjs)는 내장 `cloudflare:workers` 외의 의존 파일이 남으면 실패한다.
+1. `npx tsx scripts/worker.ts`로 Worker와 SQL을 단일 ES 모듈 `.cache/worker.js`로 묶는다. [빌드 스크립트](../scripts/worker.ts)는 내장 `cloudflare:workers` 외의 의존 파일이 남으면 실패한다.
 2. Worker의 `RIBBONS` 바인딩을 같은 모듈이 내보내는 `MemorialRibbons` 클래스에 연결한다. 최초 배포 시 새 태그에 `new_sqlite_classes: ["MemorialRibbons"]`를 지정한다. 정적 파일은 `ASSETS`에, 등록 횟수 제한은 `WRITE_LIMITER`에 연결한다. 별도 D1 바인딩은 필요 없다.
 3. 첫 API 요청에서 객체가 시작되면 테이블과 트리거를 하나의 트랜잭션으로 만든다. 이후 시작할 때는 기존 테이블을 유지한다. 후속 배포에서는 기존 네임스페이스와 객체 이름 `shore-v1`을 유지한다. 이름을 바꾸면 방문자가 다른 저장소에 접속하게 된다.
 

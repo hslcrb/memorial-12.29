@@ -27,16 +27,17 @@
 
 ## 개발과 검증
 
-Node.js 24와 npm을 사용합니다. 웹에서는 WebGL 2와 DecompressionStream이 필요합니다. 정적 웹 자산과 API를 함께 제공해야 글이 보존됩니다.
+Node.js 24와 npm을 사용합니다. Next.js 16 App Router가 [해안](app/page.tsx)과 [개발기](app/development/page.tsx)를 정적 페이지로 내보냅니다. 화면 구성은 TSX로 작성했습니다. 브라우저에서 [해안 화면이 열리면](app/ShoreRuntime.tsx) [TypeScript로 작성한 3D 장면](src/main.ts)을 불러옵니다. 웹에서는 WebGL 2와 DecompressionStream이 필요합니다. 정적 웹 자산과 API를 함께 제공해야 글이 보존됩니다.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-개발 서버와 빌드 미리보기는 로컬의 `.cache/ribbons.sqlite`를 공유합니다. 운영 저장소와는 분리됩니다. 임시 실행은 `MEMORIAL_DB=:memory: npm run dev`로 시작할 수 있습니다.
+개발 서버의 기본 주소는 `http://127.0.0.1:3000/`입니다. 개발 서버와 빌드 미리보기는 로컬의 `.cache/ribbons.sqlite`를 공유합니다. 운영 저장소와는 분리됩니다. 임시 실행은 `MEMORIAL_DB=:memory: npm run dev`로 시작할 수 있습니다.
 
 ```sh
+npm run typecheck
 npm test
 npm run build
 npm run check:browser
@@ -45,10 +46,13 @@ npm run check:pen
 npm run check:marker
 npm run check:budget
 npm run check:motion
+npm run check:storm
 npm run preview
 ```
 
 브라우저 시험에는 Chromium이 필요합니다. 설치된 경로는 환경 변수 `CHROMIUM`으로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 설치합니다. 시험은 임시 서버와 메모리 DB를 열고 종료합니다. `CAPTURE=.cache/check npm run check:browser`로 장면과 조작 화면을 남길 수 있습니다.
+
+[강풍 시험](scripts/storm.ts)은 비가 내리는 밀집 구간을 왕복하며 모바일용과 데스크톱용 모델의 연속 자세마다 서로 다른 리본 사이의 삼각형 교차를 검사합니다. [기록된 결과](docs/storm.json)의 실행 시간은 CPU 검사에 걸린 시간입니다. 실제 휴대전화의 화면 성능과 검사 시점 사이의 충돌은 별도로 확인해야 합니다.
 
 ## 원본과 배포
 
