@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { climateAt } from "../src/weather.js";
+import { climateAt } from "../src/weather.ts";
 
 test("atmosphere begins at golden hour, then cycles continuously through five skies", () => {
   const modes = new Set();
@@ -17,13 +17,13 @@ test("Blender export contains both ribbon UV and wind weights", () => {
   for (const [name, names] of [
     ["coast", ["Frame", "Wire", "Grass", "Reeds", "Ground", "Rocks"]],
     ["air", ["Ribbon", "Sky", "Ocean"]],
-  ]) {
+  ] as const) {
     const glb = readFileSync("public/" + name + ".glb");
     const doc = JSON.parse(
       glb.subarray(20, 20 + glb.readUInt32LE(12)).toString(),
     );
     for (const mesh of names) {
-      const node = doc.nodes.find((n) => n.name === mesh);
+      const node = doc.nodes.find((n: { name: string }) => n.name === mesh);
       const p = doc.meshes[node.mesh].primitives[0];
       assert.ok("NORMAL" in p.attributes);
       if (mesh === "Reeds" || mesh === "Grass")
@@ -34,8 +34,8 @@ test("Blender export contains both ribbon UV and wind weights", () => {
 });
 
 test("wind bends with inertia, settles, and stays stable across frame rates", async () => {
-  const { spring } = await import("../src/weather.js");
-  const simulate = (rate) => {
+  const { spring } = await import("../src/weather.ts");
+  const simulate = (rate: number) => {
     let state = { bend: 0, speed: 0 };
     for (let i = 0; i < rate * 3; i++) {
       const prior = state;

@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PlaneGeometry, Vector4 } from "three";
+import { PlaneGeometry, Vector4, Mesh, type BufferGeometry } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { tideIndices } from "../src/weather-budget.js";
-import { cloudDrift, transmissionAt } from "../src/clouds.js";
-import { makeNoise } from "../src/weather.js";
+import { tideIndices, shadowCadence } from "../src/weather-budget.ts";
+import { cloudDrift, transmissionAt } from "../src/clouds.ts";
+import { makeNoise } from "../src/weather.ts";
 
 test("mobile sea grids retain winding, shoreline detail and the full horizon", async () => {
   const file = readFileSync("public/air.glb");
@@ -13,9 +13,12 @@ test("mobile sea grids retain winding, shoreline detail and the full horizon", a
     file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
     "",
   );
-  const sea = scene.getObjectByName("Ocean").geometry;
+  const ocean = scene.getObjectByName("Ocean");
+  assert.ok(ocean instanceof Mesh);
+  const sea: BufferGeometry = ocean.geometry;
+  assert.ok(sea.index);
   const { position: p } = sea.attributes;
-  const area = (indices) => {
+  const area = (indices: ArrayLike<number>) => {
     let total = 0;
     for (let k = 0; k < indices.length; k += 3) {
       const a = indices[k],
@@ -31,7 +34,9 @@ test("mobile sea grids retain winding, shoreline detail and the full horizon", a
   };
   const original = area(sea.index.array);
   for (const level of [1, 2]) {
-    const { array } = tideIndices(sea, level);
+    const indices = tideIndices(sea, level);
+    assert.ok(indices);
+    const { array } = indices;
     assert.ok(array.length < sea.index.count * (level === 1 ? 0.33 : 0.18));
     assert.ok(Math.abs(area(array) - original) < 1e-6);
     const vertices = new Set(array);
@@ -63,8 +68,8 @@ test("two cloud decks move independently, with continuous light even on texture 
     [0.42, false],
     [0.67, false],
     [0.42, true],
-  ]) {
-    const light = (time) =>
+  ] as const) {
+    const light = (time: number) =>
       transmissionAt(noise, cloudDrift(time, drift), sun, day);
     let prev = light(0),
       min = prev,
@@ -79,5 +84,13 @@ test("two cloud decks move independently, with continuous light even on texture 
     }
     assert.ok(max - min > 0.35);
     assert.equal(prev, light(1000), "holding the clock holds the illumination");
+  }
+});
+
+test("faint, rain-covered sunlight can reuse more shadow passes on phones", () => {
+  assert.equal(shadowCadence(0, 1), 0);
+  for (const level of [1, 2]) {
+    assert.equal(shadowCadence(level, 0.2), shadowCadence(level, 0));
+    assert.ok(shadowCadence(level, 1) > 2 * shadowCadence(level, 0));
   }
 });

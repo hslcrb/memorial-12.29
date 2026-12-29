@@ -1,9 +1,9 @@
-import { Uint16BufferAttribute } from "three";
+import { Uint16BufferAttribute, type BufferGeometry } from "three";
 
 // Blender exports a rectangular mesh whose coordinates already spread out
 // away from the beach. Decimate along those rows rather than a second ocean.
 // Both versions keep the first and last row and the same world-space horizon.
-export function tideIndices(geometry, level) {
+export function tideIndices(geometry: BufferGeometry, level: number) {
   const { position: p } = geometry.attributes;
   const stride = 181;
   if (
@@ -14,7 +14,7 @@ export function tideIndices(geometry, level) {
     // Leave an edited, unstructured replacement mesh alone.
     return geometry.index;
   }
-  function line(last, getStep) {
+  function line(last: number, getStep: (value: number) => number) {
     const keep = [];
     for (let i = 0; i < last; i += getStep(i)) keep.push(i);
     keep.push(last);
@@ -61,12 +61,15 @@ export function tideIndices(geometry, level) {
   return new Uint16BufferAttribute(indices, 1);
 }
 
-export function shadowCadence(budget) {
+export function shadowCadence(budget: number, rain = 0) {
   // For a low-angle sun prefer a slightly stale map to losing the moving
   // outline of the reeds. A new inscription or jump forces a fresh map.
+  // When rain blocks almost all the direct sunlight, the very faint
+  // shadows on wet soil do not need to track every drop or cloth ripple.
+  if (budget && rain > 0.9) return budget === 1 ? 1 / 9 : 1 / 6;
   return [0, 1 / 24, 1 / 14][budget];
 }
 
-export function shadowSize(budget) {
+export function shadowSize(budget: number) {
   return [2048, 1024, 768][budget];
 }

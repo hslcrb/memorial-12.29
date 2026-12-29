@@ -1,6 +1,10 @@
+import type { Vector4 } from "three";
+
+type Noise = { data: ArrayLike<number>; width: number; height: number };
+
 // The two decks have different heights and winds. Repeat each phase only
 // on a full texture period, so hanging around never runs out of precision.
-export function cloudDrift(time, target) {
+export function cloudDrift(time: number, target: Vector4) {
   return target.set(
     (0.5169 - time * 0.0016) % 1,
     (0.4031 - time * 0.00037) % 1,
@@ -11,22 +15,27 @@ export function cloudDrift(time, target) {
 
 // Bilinear LOD 0, just like the sky shader. The half-texel offset matters at
 // the sun: the same shadow should reach the water and the ribbons together.
-function sample({ data, width, height }, u, v) {
+function sample({ data, width, height }: Noise, u: number, v: number) {
   const tx = u * width - 0.5,
     ty = v * height - 0.5;
   const i = Math.floor(tx),
     j = Math.floor(ty),
     fx = tx - i,
     fy = ty - j;
-  const at = (x, y) =>
+  const at = (x: number, y: number) =>
     data[
       4 * (((y + 2 * height) % height) * width + ((x + 2 * width) % width)) + 2
     ];
-  const row = (y) => at(i, y) * (1 - fx) + at(i + 1, y) * fx;
+  const row = (y: number) => at(i, y) * (1 - fx) + at(i + 1, y) * fx;
   return (row(j) * (1 - fy) + row(j + 1) * fy) / 255;
 }
 
-export function transmissionAt(noise, drift, sun, day = false) {
+export function transmissionAt(
+  noise: Noise,
+  drift: Vector4,
+  sun: number,
+  day = false,
+) {
   const elevation = day ? 0.74 / Math.hypot(0.42, 0.63) : 0.1;
   const azimuth = day ? Math.atan2(0.42, 0.63) : sun;
   const d = 1 / (0.21 * Math.hypot(1, elevation) + elevation);

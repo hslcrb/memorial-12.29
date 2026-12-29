@@ -1,9 +1,9 @@
 import * as T from "three";
-import { cloudDrift, transmissionAt } from "./clouds.js";
-import { shadowCadence, shadowSize, tideIndices } from "./weather-budget.js";
+import { cloudDrift, transmissionAt } from "./clouds.ts";
+import { shadowCadence, shadowSize, tideIndices } from "./weather-budget.ts";
 
 const durations = [190, 85, 140, 92, 73];
-export function climateAt(time) {
+export function climateAt(time: number) {
   time %= durations.reduce((a, b) => a + b);
   let start = 0;
   while (time >= durations[start]) time -= durations[start++];
@@ -12,7 +12,11 @@ export function climateAt(time) {
 }
 
 // Damped spring under wind load. Substep long frames to keep the update stable.
-export function spring({ bend, speed }, load, dt) {
+export function spring(
+  { bend, speed }: { bend: number; speed: number },
+  load: number,
+  dt: number,
+) {
   const steps = Math.max(1, Math.ceil(dt * 120));
   const h = dt / steps;
   for (let i = 0; i < steps; i++) {
@@ -20,6 +24,15 @@ export function spring({ bend, speed }, load, dt) {
     bend += speed * h;
   }
   return { bend, speed };
+}
+
+export function windLoad(time: number, storm: number) {
+  return (
+    0.78 +
+    0.18 * Math.sin(0.81 * time) +
+    0.07 * Math.sin(1.8 * time) +
+    storm * 0.53
+  );
 }
 
 // We develop the sky plates in Blender. Composite in display space, then
@@ -195,11 +208,11 @@ export function makeNoise() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296 - 0.5;
   };
-  const smooth = (x) => x * x * (3 - 2 * x);
+  const smooth = (x: number) => x * x * (3 - 2 * x);
   const lerp = T.MathUtils.lerp;
   for (let n = 16; n <= size; n *= 2) {
     const rand = Float32Array.from({ length: n * n }, random);
-    const at = (x, y) => rand[(y % n) * n + (x % n)];
+    const at = (x: number, y: number) => rand[(y % n) * n + (x % n)];
     const amplitude = Math.pow(16 / n, 1.08);
     for (let j = 0; j < size; j++)
       for (let i = 0; i < size; i++) {
@@ -216,7 +229,7 @@ export function makeNoise() {
       }
   }
   const data = new Uint8ClampedArray(size * size * 4);
-  const height = (i, j) =>
+  const height = (i: number, j: number) =>
     samples[((j + size) % size) * size + ((i + size) % size)];
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
@@ -226,7 +239,11 @@ export function makeNoise() {
       data[k + 2] = 128 + 210 * height(i, j);
       data[k + 3] = 255;
     }
-  const texture = new T.DataTexture(new Uint8Array(data.buffer), size, size);
+  const texture = new T.DataTexture(
+    new Uint8Array(data.buffer),
+    size,
+    size,
+  ) as T.DataTexture & { image: { data: Uint8Array } };
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
   texture.generateMipmaps = true;
   texture.magFilter = T.LinearFilter;
@@ -234,7 +251,7 @@ export function makeNoise() {
   texture.needsUpdate = true;
   return texture;
 }
-function precipitation(scene, u) {
+function precipitation(scene: T.Scene, u: WeatherUniforms) {
   const g = new T.BufferGeometry(),
     locations = [];
   for (let i = 0; i < 7200; i++)
@@ -275,47 +292,66 @@ function precipitation(scene, u) {
   scene.add(drops);
   return drops;
 }
-function downsample(image, width) {
+function downsample(image: CanvasImageSource, width: number) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = width / 2;
   const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw Error("Sky canvas unavailable");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(image, 0, 0, width, width / 2);
   return canvas;
 }
 
-export async function makeWeather(scene, air, camera, compact = false) {
+const modes = ["dawn", "clearDay", "snow", "rain"] as const;
+async function uniforms(compact: boolean) {
   const loader = new T.TextureLoader();
-  const u = {};
-  for (const name of [
-    "clockTime",
-    "fallDistance",
-    "dawn",
-    "clearDay",
-    "snow",
-    "rain",
-    "sun",
-    "wind",
-    "budget",
-  ])
-    u[name] = { value: 0 };
-  await Promise.all(
-    ["evening", "blue", "cloud"].map(async (name) => {
-      const tex = await loader.loadAsync("/" + name + ".jpg");
-      // Keep the sharpest plate at the horizon while capping all three
-      // mip chains at a combined ~16 MiB of RGBA8 on small screens.
-      if (compact)
-        tex.image = downsample(tex.image, name === "evening" ? 2048 : 1024);
-      tex.wrapS = T.RepeatWrapping;
-      u[name] = { value: tex };
-    }),
+  async function plate(name: string) {
+    const tex: T.Texture<HTMLImageElement | HTMLCanvasElement> =
+      await loader.loadAsync("/" + name + ".jpg");
+    // Keep the sharpest plate at the horizon while capping all three
+    // mip chains at a combined ~16 MiB of RGBA8 on small screens.
+    if (compact)
+      tex.image = downsample(tex.image, name === "evening" ? 2048 : 1024);
+    tex.wrapS = T.RepeatWrapping;
+    return { value: tex };
+  }
+  const [evening, blue, cloud] = await Promise.all(
+    ["evening", "blue", "cloud"].map(plate),
   );
-  u.noiseField = { value: makeNoise() };
-  u.drift = { value: new T.Vector4() };
-  u.transmission = { value: 1 };
-  u.mipBias = { value: compact ? 1 : 0 };
-  u.mist = { value: new T.Color() };
+  return {
+    clockTime: { value: 0 },
+    fallDistance: { value: 0 },
+    dawn: { value: 0 },
+    clearDay: { value: 0 },
+    snow: { value: 0 },
+    rain: { value: 0 },
+    sun: { value: 0 },
+    wind: { value: 0 },
+    budget: { value: 0 },
+    evening,
+    blue,
+    cloud,
+    noiseField: { value: makeNoise() },
+    drift: { value: new T.Vector4() },
+    transmission: { value: 1 },
+    mipBias: { value: compact ? 1 : 0 },
+    mist: { value: new T.Color() },
+  };
+}
+export type WeatherUniforms = Awaited<ReturnType<typeof uniforms>>;
+export type ShoreUniforms = Pick<
+  WeatherUniforms,
+  "clockTime" | "rain" | "snow" | "wind"
+>;
+
+export async function makeWeather(
+  scene: T.Scene,
+  air: T.Object3D,
+  camera: T.Camera,
+  compact = false,
+) {
+  const u = await uniforms(compact);
   // Use a low-resolution plate for the broad reflection in brushed metal.
   const envCanvas = downsample(u.evening.value.image, compact ? 256 : 512);
   const environment = new T.CanvasTexture(envCanvas);
@@ -325,6 +361,8 @@ export async function makeWeather(scene, air, camera, compact = false) {
   scene.environmentIntensity = 0.64;
   const sky = air.getObjectByName("Sky"),
     ocean = air.getObjectByName("Ocean");
+  if (!(sky instanceof T.Mesh) || !(ocean instanceof T.Mesh))
+    throw Error("Sky or Ocean missing from air.glb");
   sky.material = new T.ShaderMaterial({
     uniforms: u,
     side: T.DoubleSide,
@@ -348,7 +386,8 @@ export async function makeWeather(scene, air, camera, compact = false) {
   const sun = new T.DirectionalLight(0xffc68e, 2.3);
   const fill = new T.HemisphereLight(0xddeaff, 0xad8773, 1.8);
   scene.add(sky, ocean, sun, sun.target, fill);
-  scene.fog = new T.FogExp2(0xffdebf, 0.037);
+  const fog = new T.FogExp2(0xffdebf, 0.037);
+  scene.fog = fog;
   const haze = [0xdac9c1, 0xe9d5db, 0xc4e4f6, 0xd7e0e9, 0x81919e].map(
     (c) => new T.Color(c),
   );
@@ -369,7 +408,7 @@ export async function makeWeather(scene, air, camera, compact = false) {
   const sunTint = new T.Color(0xfff6ed);
   let springState = { bend: 0.78, speed: 0 },
     lastTime = 0;
-  const grid = ocean.geometry;
+  const grid: T.BufferGeometry = ocean.geometry;
   const indices = [grid.index];
   let shadowAt = -Infinity,
     shadowX = Infinity,
@@ -377,7 +416,7 @@ export async function makeWeather(scene, air, camera, compact = false) {
   function invalidate() {
     sun.shadow.needsUpdate = true;
   }
-  function setBudget(level) {
+  function setBudget(level: number) {
     level = Math.min(2, Math.max(0, level | 0));
     u.budget.value = level;
     indices[level] ??= tideIndices(grid, level);
@@ -394,9 +433,15 @@ export async function makeWeather(scene, air, camera, compact = false) {
     u,
     invalidate,
     setBudget,
-    update(time, season) {
+    dispose() {
+      for (const item of [u.evening, u.blue, u.cloud, u.noiseField])
+        item.value.dispose();
+      environment.dispose();
+      sun.shadow.dispose();
+    },
+    update(time: number, season: number) {
       const { start, end, mix } = climateAt(season);
-      ["dawn", "clearDay", "snow", "rain"].forEach((name, i) => {
+      modes.forEach((name, i) => {
         u[name].value = start === i + 1 ? 1 - mix : end === i + 1 ? mix : 0;
       });
       const storm = u.rain.value,
@@ -415,11 +460,7 @@ export async function makeWeather(scene, air, camera, compact = false) {
             )
           : eveningLight;
       u.transmission.value = light;
-      const load =
-        0.78 +
-        0.18 * Math.sin(0.81 * time) +
-        0.07 * Math.sin(1.8 * time) +
-        storm * 0.53;
+      const load = windLoad(time, storm);
       springState = spring(springState, load, Math.min(0.1, time - lastTime));
       u.wind.value = springState.bend;
       // Integrate speed as snow turns to rain, keeping every drop continuous.
@@ -428,16 +469,17 @@ export async function makeWeather(scene, air, camera, compact = false) {
       ocean.position.x = camera.position.x;
       sky.position.copy(camera.position);
       drops.visible = storm + snow > 0.001;
-      scene.fog.color
+      fog.color
         .copy(haze[start])
         .lerp(haze[end], mix)
         .multiplyScalar(0.93 + 0.07 * light);
-      u.mist.value.copy(scene.fog.color).convertLinearToSRGB();
-      scene.fog.density = 0.042 + snow * 0.029 + storm * 0.041;
+      u.mist.value.copy(fog.color).convertLinearToSRGB();
+      fog.density = 0.042 + snow * 0.029 + storm * 0.041;
       if (
         sun.shadow.needsUpdate ||
-        time - shadowAt >= shadowCadence(u.budget.value) - 1e-6 ||
-        Math.abs(camera.position.x - shadowX) > 0.1 ||
+        time - shadowAt >= shadowCadence(u.budget.value, storm) - 1e-6 ||
+        Math.abs(camera.position.x - shadowX) >
+          (compact && storm > 0.9 ? 0.35 : 0.1) ||
         Math.abs(shadowTilt - u.clearDay.value) > 0.008
       ) {
         invalidate();
