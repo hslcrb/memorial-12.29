@@ -52,7 +52,7 @@ try {
   }
   try {
     const response = await page.goto(site.url + "/development/phone/");
-    assert.ok(response?.ok());
+    assert.ok(response && response.ok());
     assert.match(
       await response.text(),
       /<button[^>]*class="phone-start"[^>]*disabled/,
