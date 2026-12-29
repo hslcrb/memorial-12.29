@@ -26,6 +26,16 @@ try {
   const shot = async (name: string) => {
     if (out) await p.screenshot({ path: out + "/" + name + ".png" });
   };
+  // Simulate the visibility event deterministically. The page stays
+  // foregrounded so assertions can inspect it before the next paint.
+  const visibility = (hidden: boolean) =>
+    p.evaluate((h) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: h,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
   const text = "가상 기록 · 한 자리";
   let posts = 0;
   let target: { segment: number; slot: number } | undefined;
@@ -52,6 +62,15 @@ try {
   assert.equal(posts, 0);
   await p.tap("#back");
   await p.fill("#text", text);
+  await visibility(true);
+  assert.equal(await p.inputValue("#text"), text);
+  const refreshed = p.waitForResponse(
+    (r) => r.url().includes("/api/ribbons?") && r.status() === 200,
+  );
+  await visibility(false);
+  await refreshed;
+  await p.locator("#place").waitFor({ state: "visible" });
+  assert.equal(await p.inputValue("#text"), text);
   await p.tap("#review");
   await p.route(
     "**/api/ribbons",
@@ -83,12 +102,17 @@ try {
   );
   await p.keyboard.press("Shift+BracketRight");
   await p.locator("#word").filter({ hasText: text }).waitFor();
+  await visibility(true);
+  assert.ok(await p.locator("#place").isHidden());
+  assert.ok(!(await p.locator("#read").innerText()).includes(text));
+  assert.match(await p.locator("#word").innerText(), /공개 여부/);
   const result = await p.request.post(site.url + "/api/admin", {
     headers: { Authorization: "Bearer " + secret },
     data: { action: "hide", ...target, reason: "privacy" },
   });
   assert.equal(result.status(), 200);
-  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  await visibility(false);
+  await p.locator("#place").waitFor({ state: "visible" });
   await p.locator("#word").filter({ hasText: "비공개" }).waitFor();
   assert.ok(!(await p.locator("#read").innerText()).includes(text));
   assert.ok(await p.isHidden("#confirm"));

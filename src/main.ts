@@ -120,6 +120,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       });
       initialShore?.dispose();
       renderer.dispose();
+      canvas.style.removeProperty("visibility");
       delete canvas.dataset.ready;
       delete canvas.dataset.marker;
     },
@@ -154,6 +155,24 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
             );
         },
       });
+  // Clear stale WebGL output as well as the open reading sheet on a
+  // background transition. A hidden document may not get another RAF.
+  let awaitingFrame = false;
+  if (!trial) {
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) {
+          canvas.style.visibility = "hidden";
+          awaitingFrame = true;
+        }
+        dirty = true;
+        shared.resume();
+      },
+      { signal },
+    );
+    listen("online", shared.resume);
+  }
   shared.move(segmentAt(camera.position.x));
   const [coast, air] = await Promise.all(["coast", "air"].map(model));
   const pen = new FontFace("Pen", "url(/pen.woff2)");
@@ -623,6 +642,10 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       return;
     }
     renderer.render(scene, camera);
+    if (awaitingFrame) {
+      canvas.style.removeProperty("visibility");
+      awaitingFrame = false;
+    }
     trial?.rendered(
       now,
       weather.u.wind.value,
@@ -660,7 +683,5 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     },
     { once: true },
   );
-  document.addEventListener("visibilitychange", shared.resume, { signal });
-  listen("online", shared.resume);
   schedule();
 }

@@ -45,7 +45,10 @@ export function sharedRibbons({
   auto = false,
 }: SharedOptions) {
   const loaded = new Set<number>();
+  // A POST confirms one address. Only a complete GET observes the other
+  // slots in that segment, including decisions to restore a hidden ribbon.
   const versions = new Map<number, number>();
+  const writes = new Map<string, { segment: number; revision: number }>();
   const tags = new Map<string, string>();
   let center: number | undefined,
     complete = false,
@@ -66,6 +69,9 @@ export function sharedRibbons({
   function merge(entry: Ribbon, rev: number) {
     if (rev < (versions.get(entry.segment) ?? -1)) return false;
     const id = key(entry);
+    const write = writes.get(id);
+    if (write && rev < write.revision) return false;
+    if (write) writes.delete(id);
     const old = messages.get(id);
     // Stale or legacy rows can never reveal a hidden slot. A human
     // reinstatement needs a strictly newer server decision.
@@ -81,21 +87,27 @@ export function sharedRibbons({
   }
   // The write response can be overtaken by a moderation decision.
   function register(entry: Ribbon, revision: number) {
-    tags.clear();
+    const id = key(entry);
     if (
+      !live() ||
+      !loaded.has(entry.segment) ||
+      entry.hidden ||
+      messages.get(id)?.hidden ||
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
-      revision < (versions.get(entry.segment) ?? -1)
+      revision < (versions.get(entry.segment) ?? -1) ||
+      revision < (writes.get(id)?.revision ?? -1)
     )
       return false;
-    merge(entry, revision);
-    versions.set(entry.segment, revision);
-    return !messages.get(key(entry))?.hidden;
+    tags.clear();
+    if (!messages.has(id)) messages.set(id, entry);
+    writes.set(id, { segment: entry.segment, revision });
+    return true;
   }
-  function mask(from: number, to: number) {
+  function mask(from = -Infinity, to = Infinity) {
     let changed = false;
     tags.clear();
-    for (let i = from; i <= to; i++) loaded.delete(i);
+    for (const i of loaded) if (i >= from && i <= to) loaded.delete(i);
     for (const [id, r] of messages) {
       if (r.segment < from || r.segment > to || r.hidden) continue;
       // Local uncertainty is not a moderation decision. Until a fresh
@@ -171,7 +183,13 @@ export function sharedRibbons({
       versions.set(i, revision);
     }
     const etag = response.headers.get("ETag");
-    if (fresh && etag) tags.set(path, etag);
+    // A snapshot taken before a confirmed write can still carry a new
+    // decision for a neighbour. Don't reuse its validator for the range.
+    if (fresh && etag) {
+      for (const { segment } of writes.values())
+        if (segment >= from && segment <= to) fresh = false;
+      if (fresh) tags.set(path, etag);
+    }
     if (changed) refresh();
     return changed;
   }
@@ -181,7 +199,7 @@ export function sharedRibbons({
     const mid = center,
       at = epoch,
       wide = !complete;
-    pending = read(mid, wide ? 10 : 4)
+    const request = read(mid, wide ? 10 : 4)
       .then((changed) => {
         if (at !== epoch || mid !== center) return;
         quiet = wide || changed ? 0 : Math.min(2, quiet + 1);
@@ -198,10 +216,12 @@ export function sharedRibbons({
         }
       })
       .finally(() => {
+        if (pending !== request) return;
         pending = undefined;
         if (mid !== center || at !== epoch) poll();
         else schedule();
       });
+    pending = request;
     return pending;
   }
   function move(section: number) {
@@ -219,22 +239,29 @@ export function sharedRibbons({
       if (Math.abs(i - center) > 14) versions.delete(i);
     for (const [id, r] of messages)
       if (Math.abs(r.segment - center) > 14) messages.delete(id);
+    for (const [id, r] of writes)
+      if (Math.abs(r.segment - center) > 14) writes.delete(id);
     if (failures && auto) schedule();
     else poll();
   }
   function resume() {
+    if (signal?.aborted) return;
     epoch++;
     complete = false;
     quiet = 0;
     if (!live()) {
+      // Clear the reading sheet and ink before suspending the tab. A late
+      // poll from that visit must not hold up revalidation on return.
       cancel();
+      pending = undefined;
+      mask();
       return;
     }
     poll();
   }
   // Force a new snapshot for a 409, a confirmed commit or a missing ACK.
   async function reload(segment?: number) {
-    if (center === undefined) throw Error("No active section");
+    if (center === undefined || !live()) throw Error("No active section");
     const mid =
       segment === undefined || Math.abs(segment - center) <= 4
         ? center
