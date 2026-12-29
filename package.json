@@ -26,6 +26,7 @@
     "check:trial": "node scripts/trial-page.ts",
     "check:protection": "node scripts/protection-ui.ts",
     "check:load": "node scripts/load.ts",
+    "check:operations": "node scripts/operations.ts",
     "check:restore": "node --import tsx --test --test-name-pattern=backup test/protection.test.ts",
     "check:cloth": "tsx scripts/cloth-window.ts"
   },
