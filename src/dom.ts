@@ -29,6 +29,7 @@ const controls = {
   write: "form",
   colors: "fieldset",
   choices: "div",
+  colorName: "small",
   custom: "input",
   "entry-mode": "div",
   "mode-type": "button",

@@ -1,14 +1,20 @@
-import { makePad, drawInk } from "./hand.js";
-import "./hand.css";
-import { key, SKY } from "./slots.js";
-const $ = (id) => document.getElementById(id);
-const colors = [
-  [SKY, "하늘색 · 12ㆍ29여객기참사, 아리셀 참사"],
-  ["#ac83d3", "보라 · 10ㆍ29이태원참사"],
-  ["#ffda46", "노랑 · 4ㆍ16세월호참사"],
-  ["#58ac79", "초록 · 7ㆍ15 오송 지하차도 참사"],
-  ["#f69449", "주황 · 스텔라데이지호 침몰 참사"],
-];
+import { makePad, drawInk } from "./hand.ts";
+import { $, listeners } from "./dom.ts";
+import { key, SKY, type Anchor } from "./slots.ts";
+import type { Ribbon } from "./shared.ts";
+
+type Draft =
+  { ink: string; message?: never } | { message: string; ink?: never };
+interface SheetOptions {
+  messages: Map<string, Ribbon>;
+  loaded: ReadonlySet<number>;
+  nearest: (add: boolean, relative?: Anchor | null) => Anchor | undefined;
+  onChange: (a: Anchor) => void;
+  reload: () => Promise<void>;
+  notify: (text: string) => void;
+  signal?: AbortSignal;
+}
+
 export function makeSheet({
   messages,
   nearest,
@@ -16,48 +22,42 @@ export function makeSheet({
   reload,
   loaded,
   notify,
-}) {
+  signal,
+}: SheetOptions) {
+  const on = listeners(signal);
   const dialog = $("sheet"),
     input = $("text");
-  const pad = makePad((message) => ($("error").textContent = message));
+  const pad = makePad((message) => ($("error").textContent = message), signal);
   let hand = false;
-  let place,
-    color,
+  let place: Anchor | null = null,
+    color: string = SKY,
     busy = false;
-  function show(section, title) {
-    for (const id of ["info", "write", "read"]) $(id).hidden = id !== section;
+  function show(section: "info" | "write" | "read", title: string) {
+    for (const id of ["info", "write", "read"] as const)
+      $(id).hidden = id !== section;
     dialog.classList.toggle("has-ink", hand && section !== "info");
     $("title").textContent = title;
     $("error").textContent = "";
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
   }
-  function choose(hex, name = "직접 고른 색") {
+  function choose(hex: string, name = "직접 고른 색") {
     color = hex;
     dialog.style.setProperty("--ribbon", color);
     $("colorName").textContent = name;
     for (const button of $("choices").children)
-      button.setAttribute("aria-pressed", String(button.title === name));
+      button.setAttribute(
+        "aria-pressed",
+        String(button.getAttribute("title") === name),
+      );
   }
-  for (const [hex, name] of colors) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "color";
-    chip.title = name;
-    chip.setAttribute("aria-label", name);
-    chip.style.setProperty("--c", hex);
-    chip.onclick = () => choose(hex, name);
-    $("choices").append(chip);
-  }
-  const custom = document.createElement("label");
-  custom.className = "custom color";
-  custom.title = "직접 고른 색";
-  custom.innerHTML =
-    '<span aria-hidden="true">+</span><input type="color" value="#cc7088" id="custom" aria-label="색 직접 고르기">';
-  $("choices").append(custom);
-  $("custom").oninput = () => choose($("custom").value);
-  $("custom").onclick = () => choose($("custom").value);
-  function mode(useHand, focus = true) {
+  const buttons = $("choices").querySelectorAll("button");
+  for (const button of buttons)
+    on(button, "click", () => choose(button.value, button.title));
+  const custom = $("custom");
+  for (const event of ["input", "click"] as const)
+    on(custom, event, () => choose(custom.value));
+  function mode(useHand: boolean, focus = true) {
     hand = useHand;
     $("error").textContent = "";
     input.disabled = hand;
@@ -68,23 +68,31 @@ export function makeSheet({
     dialog.classList.toggle("has-ink", hand);
     if (focus) (hand ? $("paper") : input).focus({ preventScroll: true });
   }
-  $("mode-hand").onclick = () => mode(true);
-  $("mode-type").onclick = () => mode(false);
+  on($("mode-hand"), "click", () => mode(true));
+  on($("mode-type"), "click", () => mode(false));
   function edit() {
+    if (!place) return;
     show("write", place.tied ? "리본에 글 남기기" : "새 리본 달기");
     $("colors").hidden = place.tied;
     $("count").textContent = [...input.value.trim()].length + " / 80";
     mode(hand, !matchMedia("(pointer:coarse)").matches);
   }
-  function read({ message, ink }, preview) {
+  function read({ message, ink }: Draft | Ribbon, preview: boolean) {
+    if (!place) return;
     hand = !!ink;
     show("read", preview ? "한 번 더 읽어 보세요" : "리본에 남긴 글");
     $("word").hidden = hand;
-    $("word").textContent = hand ? "손글씨" : message;
+    $("word").textContent = message ?? "손글씨";
     $("ink-view").hidden = !hand;
-    if (hand) {
+    if (ink) {
       const canvas = $("written-ink"),
         ctx = canvas.getContext("2d");
+      if (!ctx) {
+        $("error").textContent = "손글씨를 표시하지 못했습니다.";
+        $("confirm").hidden = true;
+        $("beside").hidden = preview;
+        return;
+      }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const rgb = [1, 3, 5].map((i) => {
         const v = parseInt(color.slice(i, i + 2), 16) / 255;
@@ -106,7 +114,8 @@ export function makeSheet({
     $("save").textContent = place.tied ? "글 남기기" : "리본 달기";
     $(preview ? "back" : "beside").focus();
   }
-  function open(point) {
+  function open(point?: Anchor | null) {
+    if (signal?.aborted || busy) return;
     if (!point) {
       if (dialog.open)
         $("error").textContent =
@@ -129,35 +138,37 @@ export function makeSheet({
       hand = false;
       pad.reset();
       input.value = "";
-      choose(...colors[0]);
+      choose(SKY, buttons[0].title);
       edit();
     }
   }
   const help = () => {
+    if (signal?.aborted || busy) return;
     choose(SKY);
     show("info", "12ㆍ29여객기참사");
   };
-  $("near").onclick = () => open(nearest(false));
-  $("new").onclick = $("beside").onclick = () => open(nearest(true, place));
-  $("help").onclick = help;
-  $("close").onclick = () => dialog.close();
-  dialog.oncancel = (e) => {
+  on($("near"), "click", () => open(nearest(false)));
+  for (const id of ["new", "beside"] as const)
+    on($(id), "click", () => open(nearest(true, place)));
+  on($("help"), "click", help);
+  on($("close"), "click", () => dialog.close());
+  on(dialog, "cancel", (e) => {
     if (busy) e.preventDefault();
-  };
-  dialog.onclose = () => {
+  });
+  on(dialog, "close", () => {
     if (dialog.open) return;
     $("place").focus();
     place = null;
     hand = false;
     input.value = "";
     pad.reset();
-  };
-  input.oninput = () => {
+  });
+  on(input, "input", () => {
     const size = [...input.value.trim()].length;
     $("count").textContent = size + " / 80";
     $("error").textContent = size > 80 ? "80자 안으로 줄여 주세요." : "";
-  };
-  $("write").onsubmit = (e) => {
+  });
+  on($("write"), "submit", (e) => {
     e.preventDefault();
     if (hand) {
       const ink = pad.ink();
@@ -174,15 +185,16 @@ export function makeSheet({
       return;
     }
     read({ message: text }, true);
-  };
-  $("back").onclick = edit;
-  function pending(value) {
+  });
+  on($("back"), "click", edit);
+  function pending(value: boolean) {
     busy = value;
-    for (const id of ["close", "back", "save"]) $(id).disabled = value;
+    for (const id of ["close", "back", "save"] as const) $(id).disabled = value;
   }
   // Polling updates the shore, never the draft or its confirmation. Only an
   // explicit save may move a draft, and a different slot needs a new review.
-  function occupied(written, draft) {
+  function occupied(written: Ribbon | undefined, draft: Draft) {
+    if (!place || signal?.aborted) return;
     if (!written) throw new Error("occupied ribbon not yet available");
     const same = hand
       ? written.ink === draft.ink
@@ -202,21 +214,26 @@ export function makeSheet({
         ? "가까운 자리가 가득 찼습니다. 손글씨가 공개되지 않았습니다."
         : "가까운 자리가 가득 찼습니다. 글을 복사한 뒤 다른 자리를 찾아 주세요.";
   }
-  $("save").onclick = async () => {
-    if (busy) return;
+  on($("save"), "click", async () => {
+    if (busy || !place || signal?.aborted) return;
     const draft = hand ? { ink: pad.ink() } : { message: input.value.trim() };
     const written = messages.get(key(place));
     if (written) return occupied(written, draft);
     pending(true);
     const { segment, slot } = place;
     try {
+      const timeout = AbortSignal.timeout(12000);
       const r = await fetch("/api/ribbons", {
         method: "POST",
         credentials: "omit",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ segment, slot, color, ...draft }),
-        signal: AbortSignal.timeout(12000),
+        signal:
+          signal && AbortSignal.any
+            ? AbortSignal.any([signal, timeout])
+            : timeout,
       });
+      if (signal?.aborted) return;
       if (r.status === 409) {
         await reload();
         return occupied(messages.get(key(place)), draft);
@@ -232,17 +249,19 @@ export function makeSheet({
         return;
       }
       if (r.status !== 201) throw new Error();
-      const { ribbon } = await r.json();
+      const { ribbon }: { ribbon: Ribbon } = await r.json();
+      if (signal?.aborted) return;
       messages.set(key(place), ribbon);
       onChange(place);
       dialog.close();
       notify("리본에 글을 남겼습니다.");
     } catch {
+      if (signal?.aborted) return;
       $("error").textContent =
         "저장 여부를 확인할 수 없습니다. 연결을 확인하고 같은 자리에서 다시 시도해 주세요.";
     } finally {
-      pending(false);
+      if (!signal?.aborted) pending(false);
     }
-  };
+  });
   return { open, help, active: () => dialog.open };
 }
