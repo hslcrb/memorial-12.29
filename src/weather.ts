@@ -4,7 +4,7 @@ import { makeMeteors } from "./meteors.ts";
 import { nocturne, orientNight, visibility } from "./night.ts";
 import { cloudDrift, transmissionAt } from "./clouds.ts";
 import {
-  domeIndices,
+  compactBackdrop,
   shadowCadence,
   shadowSize,
   tideIndices,
@@ -424,7 +424,7 @@ export async function makeWeather(
     ocean = air.getObjectByName("Ocean");
   if (!(sky instanceof T.Mesh) || !(ocean instanceof T.Mesh))
     throw Error("Sky or Ocean missing from air.glb");
-  if (compact) sky.geometry.setIndex(domeIndices(sky.geometry));
+  if (compact) compactBackdrop(sky, ocean);
   sky.material = new T.ShaderMaterial({
     uniforms: u,
     side: T.DoubleSide,
