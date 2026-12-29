@@ -2,22 +2,13 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { chromium } from "playwright";
-import { createServer, preview } from "vite";
-import { decodeInk } from "../src/hand.js";
+import { preview } from "./preview.ts";
+import { decodeInk, type Stroke } from "../src/hand.ts";
+import type { Page, Locator } from "playwright";
+import type { Address } from "../src/slots.ts";
 
-process.env.MEMORIAL_DB = ":memory:";
-const host = { host: "127.0.0.1", port: 0 };
-const server = process.env.MEMORIAL_DIST
-  ? await preview({
-      build: { outDir: process.env.MEMORIAL_DIST },
-      preview: host,
-    })
-  : await createServer({
-      server: { ...host, watch: null, hmr: false },
-      cacheDir: ".cache/vite-pen",
-    });
-if (!process.env.MEMORIAL_DIST) await server.listen();
-const url = "http://127.0.0.1:" + server.httpServer.address().port;
+const server = await preview();
+const url = server.url;
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROMIUM ||
@@ -26,9 +17,9 @@ const browser = await chromium.launch({
 });
 const capture = process.env.CAPTURE;
 if (capture) mkdirSync(capture, { recursive: true });
-const errors = [],
-  posts = [];
-async function visit(phone) {
+const errors: string[] = [],
+  posts: (Address & { ink: string; color: string })[] = [];
+async function visit(phone: boolean) {
   const page = await browser.newPage({
     viewport: phone ? { width: 390, height: 844 } : { width: 860, height: 640 },
     hasTouch: phone,
@@ -57,14 +48,14 @@ async function visit(phone) {
   }
   return page;
 }
-async function shot(page, name) {
+async function shot(page: Page, name: string) {
   if (capture)
     await page.screenshot({ path: capture + "/" + name + ".jpg", quality: 94 });
 }
-async function pixels(locator) {
+async function pixels(locator: Locator) {
   return locator.evaluate(
-    (canvas) =>
-      new Promise((resolve) =>
+    (canvas: HTMLCanvasElement) =>
+      new Promise<string>((resolve) =>
         requestAnimationFrame(() => resolve(canvas.toDataURL())),
       ),
   );
@@ -72,13 +63,14 @@ async function pixels(locator) {
 
 try {
   const page = await visit(true);
-  const find = (id) => page.locator("#" + id);
-  const tap = (id) => find(id).tap();
+  const find = (id: string) => page.locator("#" + id);
+  const tap = (id: string) => find(id).tap();
   const paper = find("paper");
   const cdp = await page.context().newCDPSession(page);
   // Send native touch sequences to the zoomed drawing surface.
-  async function stroke(points) {
+  async function stroke(points: Stroke) {
     const b = await page.locator(".pen-window").boundingBox();
+    assert.ok(b);
     for (const [index, [x, y]] of points.entries()) {
       await cdp.send("Input.dispatchTouchEvent", {
         type: index ? "touchMove" : "touchStart",
@@ -169,10 +161,8 @@ try {
   await tap("mode-hand");
   assert.ok(whole === (await pixels(paper)));
   assert.ok(
-    await page.evaluate(
-      () =>
-        document.querySelector("#sheet").scrollWidth <=
-        document.querySelector("#sheet").clientWidth,
+    await find("sheet").evaluate(
+      (sheet) => sheet.scrollWidth <= sheet.clientWidth,
     ),
   );
   await shot(page, "ink-phone");
@@ -256,6 +246,7 @@ try {
   assert.ok(await reader.locator("#neat").isChecked());
   await reader.locator("#neat").click();
   const b = await reader.locator("#paper").boundingBox();
+  assert.ok(b);
   await reader.mouse.move(b.x + 22, b.y + 20);
   await reader.mouse.down();
   await reader.mouse.move(b.x + 90, b.y + 67, { steps: 4 });
@@ -268,7 +259,7 @@ try {
     ["mousePressed", 140, 26, 0.7],
     ["mouseMoved", 160, 46, 0.4],
     ["mouseReleased", 168, 54, 0],
-  ]) {
+  ] as const) {
     await stylus.send("Input.dispatchMouseEvent", {
       type,
       pointerType: "pen",
