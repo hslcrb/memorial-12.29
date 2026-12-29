@@ -210,6 +210,7 @@ export function makeShore(
     entry?: Ribbon;
     // 0 outside, 1 on camera, 2 shadow caster only.
     pass: number;
+    occupied: boolean;
     cut: number;
     tile: number;
   }
@@ -277,8 +278,7 @@ export function makeShore(
     const { bundles, strands } = span;
     let dirty = span.dirty ? 0xffff : 0;
     for (const strand of strands) {
-      const { tie } = strand;
-      const occupied = visible.has(tie.a);
+      const { tie, occupied } = strand;
       if (clip && occupied && (span.dirty || moved)) measure(strand);
       const box = supports[tie.row];
       const pass = !occupied
@@ -480,8 +480,10 @@ export function makeShore(
           if (entry?.color === SKY) strand.color.multiply(tint(a, true));
           changed = true;
         }
-        if (!near || !visible.has(a)) continue;
-        active.push(strand);
+        // Use the solver layout that is actually on screen, even while the
+        // next arrangement is in flight. This changes only in populate().
+        strand.occupied = near && visible.has(a);
+        if (strand.occupied) active.push(strand);
       }
       if (!near && changed) distantStrands(span);
       span.near = near;
@@ -529,6 +531,7 @@ export function makeShore(
           tie: makeTie(a, patterns),
           label: key(a),
           pass: 0,
+          occupied: false,
           cut: styleOf(a),
           tile: 0,
           color: tint(a, false),
