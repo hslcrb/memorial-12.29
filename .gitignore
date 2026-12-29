@@ -6,3 +6,11 @@ dist/
 .env*
 *.sqlite*
 .cache/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+public/cloth.worker.js*
+public/ribbon-base.svg
+public/development/
+public/*.glb.bin
