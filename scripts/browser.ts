@@ -48,7 +48,10 @@ try {
     if (r.request().method() === "POST" && !r.ok())
       postFailures.push(r.status());
   });
-  assert.doesNotMatch(await p.locator("#status").textContent(), /불러오지 못/);
+  assert.doesNotMatch(
+    (await p.locator("#status").textContent()) ?? "",
+    /불러오지 못/,
+  );
   await shot(p, "coast");
   await p.mouse.click(320, 325);
   assert.equal(await p.locator("#title").textContent(), "새 리본 달기");

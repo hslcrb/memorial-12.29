@@ -112,7 +112,7 @@ try {
   assert.equal(r.max, 1);
   assert.ok(r.returns >= 2 && new Set(r.poses).size > 1);
   assert.ok(r.shadows.includes(1024) && r.shadows.includes(768));
-  assert.ok(r.widths[0] > r.widths.at(-1));
+  assert.ok(r.widths[0] > r.widths.at(-1)!);
   assert.deepEqual(errors, []);
   console.log(
     "Completed poses",
