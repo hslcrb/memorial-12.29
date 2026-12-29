@@ -127,3 +127,43 @@ test("read, registration and confidential case series have separate denominators
   next.counts.zones[0].write = [status(201, 5)];
   assert.equal(interval(prev, next).state, "revised");
 });
+
+test("a failure sampled only for reads or writes still raises a single API alarm", () => {
+  for (const [method, edgeResponseStatus] of [
+    ["read", 429],
+    ["write", 503],
+  ] as const) {
+    const counts = snapshot("2026-12-29T00:00:00Z", 20).counts;
+    const sample = { count: 1, dimensions: { edgeResponseStatus } };
+    const zone = {
+      ...counts.zones[0],
+      read: method === "read" ? [sample] : [],
+      write: method === "write" ? [sample] : [],
+      cases: [],
+    };
+    const report = () => summarize({ ...counts, zones: [zone] });
+    assert.equal(report().api.total, 20);
+    assert.equal(report().warnings.length, 1);
+    zone.api.push(sample);
+    assert.equal(report().warnings.length, 1);
+    assert.equal(report().api.total, 21);
+  }
+});
+
+test("rounding the last bit of a duration cannot mask an otherwise valid interval", () => {
+  const a = snapshot("2026-12-29T00:00:00Z", 10);
+  const b = snapshot("2026-12-29T00:05:00Z", 11);
+  const start = a.counts.accounts[0].storage[0].sum,
+    end = b.counts.accounts[0].storage[0].sum;
+  start.duration = 0.180840832;
+  end.duration = 0.18084083199999998;
+  const result = interval(a, b);
+  assert.equal(result.state, "ok");
+  assert.equal(result.usage.duration, 0);
+  assert.equal(result.usage.object, 1);
+  end.duration = 0.180840831;
+  assert.equal(interval(a, b).state, "revised");
+  end.duration = start.duration;
+  b.counts.zones[0].api[0].count = 9;
+  assert.equal(interval(a, b).state, "revised");
+});
