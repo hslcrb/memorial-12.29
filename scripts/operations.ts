@@ -138,7 +138,12 @@ export function summarize(t: Totals, budget?: number, estimate?: number) {
   if (nonnegative(e.errors) + nonnegative(d.errors) > 0)
     warnings.push("Worker/DO errors");
   const timeout = fatal.reduce((n, g) => n + nonnegative(g.count), 0);
-  if (all.limited || all.failed || timeout)
+  // Adaptive aggregates may sample an error in a single method only.
+  // Preserve each denominator and alert once, without adding the series.
+  const methodError =
+    groupsView.state === "ok" &&
+    [groupsView.read, groupsView.write].some((r) => r.limited || r.failed);
+  if (all.limited || all.failed || methodError || timeout)
     warnings.push("check API 429/5xx and site 522");
   if (
     groupsView.state === "ok" &&
@@ -184,12 +189,17 @@ export function interval(previous: Snapshot, current: Snapshot) {
       const code = row.dimensions.edgeResponseStatus;
       apiCounts.set(code, (apiCounts.get(code) ?? 0) + sign * row.count);
     }
+  // Decimal summaries can differ in the last floating point bit. Keep
+  // genuine corrections and all integer counter checks strict.
+  const duration = b.usage.duration - a.usage.duration;
+  const rounding =
+    Number.EPSILON * Math.max(a.usage.duration, b.usage.duration);
   const usage = {
     worker: b.usage.worker - a.usage.worker,
     object: b.usage.object - a.usage.object,
     rowsRead: b.usage.rowsRead - a.usage.rowsRead,
     rowsWritten: b.usage.rowsWritten - a.usage.rowsWritten,
-    duration: b.usage.duration - a.usage.duration,
+    duration: Math.abs(duration) <= rounding ? 0 : duration,
   };
   const errors = {
     edge: b.errors.edge - a.errors.edge,
