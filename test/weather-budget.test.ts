@@ -1,9 +1,18 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PlaneGeometry, Vector4, Mesh, type BufferGeometry } from "three";
+import {
+  Mesh,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Scene,
+  Vector4,
+  type BufferGeometry,
+  type WebGLRenderer,
+} from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
+  compactBackdrop,
   tideIndices,
   shadowCadence,
   domeIndices,
@@ -11,6 +20,91 @@ import {
 } from "../src/weather-budget.ts";
 import { cloudDrift, transmissionAt } from "../src/clouds.ts";
 import { makeNoise } from "../src/weather.ts";
+
+test("only sea and sky hidden behind the continuous shore leave the compact draw", async () => {
+  const file = readFileSync("public/air.glb");
+  const { scene } = await new GLTFLoader().parseAsync(
+    file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
+    "",
+  );
+  const sky = scene.getObjectByName("Sky");
+  const ocean = scene.getObjectByName("Ocean");
+  assert.ok(sky instanceof Mesh && ocean instanceof Mesh);
+  const camera = new PerspectiveCamera(76, 390 / 844, 0.035, 750);
+  const world = new Scene();
+  function draw(mesh: Mesh) {
+    assert.ok(!Array.isArray(mesh.material));
+    mesh.onBeforeRender(
+      {} as WebGLRenderer,
+      world,
+      camera,
+      mesh.geometry,
+      mesh.material,
+      scene,
+    );
+    return mesh.geometry.drawRange.count;
+  }
+  compactBackdrop(sky, ocean);
+  const water: BufferGeometry = ocean.geometry;
+  const dome: BufferGeometry = sky.geometry;
+  const index = dome.index!;
+  const radius = dome.attributes.position;
+  const amplitude = (0.148 + 0.104 + 0.071 + 0.042 + 0.045) * 1.16 * 1.6;
+  // Strictly wider than the allowed walking, bobbing and trial ranges.
+  const eyes = [1.5, 1.75],
+    path = [0.5, 4];
+  camera.position.set(0, 1.63, 1.44);
+  const limit = draw(sky);
+  assert.equal(limit, 40 * 3);
+  assert.equal(index.count, 48 * 3);
+  // This cone is convex. Checking its vertices bounds all removed faces
+  // for every yaw, tilt and pixel, including the panorama wrap.
+  for (const id of index.array.slice(limit)) {
+    const r = Math.hypot(radius.getX(id), radius.getZ(id));
+    assert.ok(-radius.getY(id) >= 0.09 * r);
+  }
+  assert.ok((1.75 + 0.22) / 0.09 < 22);
+  assert.ok((1.75 + 2.7 + amplitude + 0.05) / 0.09 < 60);
+  for (const level of [1, 2]) {
+    const tide = tideIndices(water, level)!;
+    water.setIndex(tide);
+    camera.position.set(0, 1.63, 1.44);
+    const count = draw(ocean);
+    assert.ok(count > 0 && count < tide.count);
+    const p = water.attributes.position;
+    const omitted = new Set(tide.array.slice(count));
+    for (const y of eyes) {
+      for (const z of path) {
+        camera.position.set(-32768, y, z);
+        assert.equal(draw(sky), limit);
+        assert.equal(draw(ocean), count);
+        // Project every omitted vertex onto the top of the sand box.
+        // Perspective projection maps each triangle inside its corner
+        // projections. Depth is bounded for every wave phase independently.
+        for (const height of [
+          -2.7 - amplitude - 0.05,
+          -2.7 + amplitude + 0.05,
+        ]) {
+          const t = (y + 0.22) / (y - height);
+          for (const id of omitted) {
+            const xHit = (Math.abs(p.getX(id)) + 0.05) * t + 3;
+            const zHit = z + (p.getZ(id) - z) * t;
+            assert.ok(xHit < 215 && zHit > -1.45 && zHit < 153.45);
+          }
+        }
+      }
+    }
+    // No stale draw limit at either end of the walk or off the path.
+    for (const x of [-5999940, 5999940]) {
+      camera.position.set(x, 1.63, 1.44);
+      assert.equal(draw(sky), Infinity);
+      assert.equal(draw(ocean), Infinity);
+    }
+    camera.position.set(0, 1.63, -1);
+    assert.equal(draw(sky), Infinity);
+    assert.equal(draw(ocean), Infinity);
+  }
+});
 
 test("mobile sea grids retain winding, shoreline detail and the full horizon", async () => {
   const file = readFileSync("public/air.glb");
