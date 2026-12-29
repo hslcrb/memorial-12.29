@@ -109,3 +109,155 @@ test("운영 번들에서 한 자리의 글을 지키고 Durable Object 재시�
   // The emulated rate limiter also persists. Check the slot from a second address.
   assert.equal((await post("시험 D", "192.0.2.2")).status, 409);
 });
+
+test("배포용 SQLite에서 구버전 글·손글씨를 유지하고 숨김, 영수증과 예외 파기를 재시작에도 적용한다", async (t) => {
+  const { readFileSync } = await import("node:fs");
+  const { nonce } = await import("../worker/private.ts");
+  const dir = mkdtempDisposableSync(join(tmpdir(), "memorial-protected-"));
+  const admin = nonce(),
+    approver = nonce(),
+    reportKey = nonce();
+  const boot = (script: string) =>
+    new Miniflare(
+      convertV4MiniflareOptions({
+        script,
+        modules: true,
+        cf: false,
+        compatibilityDate: "2026-01-15",
+        resourcePersistencePath: dir.path,
+        durableObjects: {
+          RIBBONS: { className: "MemorialRibbons", useSQLite: true },
+        },
+        bindings: {
+          ADMIN_TOKEN: admin,
+          APPROVER_TOKEN: approver,
+          REPORT_KEY: reportKey,
+        },
+        ratelimits: {
+          READ_LIMITER: {
+            namespace_id: "31",
+            simple: { limit: 20, period: 60 },
+          },
+          WRITE_LIMITER: {
+            namespace_id: "32",
+            simple: { limit: 5, period: 60 },
+          },
+          REPORT_LIMITER: {
+            namespace_id: "33",
+            simple: { limit: 20, period: 60 },
+          },
+          ADMIN_LIMITER: {
+            namespace_id: "34",
+            simple: { limit: 30, period: 60 },
+          },
+        },
+      }),
+    );
+  const migrations = ["0001_ribbons", "0002_extra", "0003_handwriting"]
+    .map((name) =>
+      readFileSync(
+        new URL("../migrations/" + name + ".sql", import.meta.url),
+        "utf8",
+      ),
+    )
+    .join("\n");
+  // A pre-protection database with synthetic fixtures, never a live export.
+  let runtime = boot(`
+    import {DurableObject} from "cloudflare:workers";
+    export class MemorialRibbons extends DurableObject {
+      fetch(){
+        this.ctx.storage.sql.exec(${JSON.stringify(migrations)});
+        this.ctx.storage.sql.exec("INSERT INTO handwriting VALUES(2,43,'#123456','1ABC')");
+        this.ctx.storage.sql.exec("INSERT INTO extra VALUES(2,111,'#83cdf2','fixture')");
+        return new Response(null,{status:201});
+      }
+    }
+    export default{fetch(r,e){return e.RIBBONS.get(e.RIBBONS.idFromName("shore-v1")).fetch(r)}};
+  `);
+  t.after(async () => {
+    try {
+      await runtime.dispose();
+    } finally {
+      dir.remove();
+    }
+  });
+  const root = "https://memorial.example/api/";
+  assert.equal((await runtime.dispatchFetch(root + "ribbons")).status, 201);
+  await runtime.dispose();
+  const script = await bundleWorker();
+  runtime = boot(script);
+  const request = (path: string, body: unknown, token?: string) =>
+    runtime.dispatchFetch(root + path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  const read = async (etag?: string) =>
+    runtime.dispatchFetch(root + "ribbons?from=2&to=2", {
+      headers: etag ? { "If-None-Match": etag } : {},
+    });
+  const position = { segment: 2, slot: 43, reason: "rights" };
+  const before = await read();
+  assert.equal(before.status, 200);
+  const tag = before.headers.get("etag")!;
+  const first = (await before.json()) as {
+    ribbons: { ink?: string; message: string }[];
+  };
+  assert.equal(first.ribbons[0].ink, "1ABC");
+  assert.equal(first.ribbons[1].message, "fixture");
+  assert.equal((await read(tag)).status, 304);
+  const submission = await request("reports", position);
+  assert.equal(submission.status, 201);
+  const ticket = (await submission.json()) as { receipt: string };
+  assert.equal(
+    (await request("admin", { ...position, action: "hide" }, admin)).status,
+    200,
+  );
+  assert.equal((await read(tag)).status, 200);
+  await runtime.dispose();
+  runtime = boot(script);
+  const after = await read();
+  const answer = (await after.json()) as {
+    ribbons: { ink?: string; hidden?: boolean }[];
+    revision: number;
+  };
+  assert.equal(answer.ribbons[0].hidden, true);
+  assert.equal(answer.ribbons[0].ink, undefined);
+  assert.equal(answer.revision, 1);
+  const status = await request("status", ticket);
+  assert.deepEqual(await status.json(), { state: "hidden", reason: "rights" });
+  const requestDelete = await request(
+    "admin",
+    { ...position, action: "propose" },
+    admin,
+  );
+  assert.equal(requestDelete.status, 201);
+  const proposal = (await requestDelete.json()) as { proposal: string };
+  const approve = { action: "approve", ...position, ...proposal };
+  assert.equal((await request("admin", approve, admin)).status, 404);
+  assert.equal((await request("admin", approve, approver)).status, 200);
+  await runtime.dispose();
+  runtime = boot(script);
+  assert.equal(
+    (
+      await request("ribbons", {
+        ...position,
+        color: "#83cdf2",
+        message: "다른 글",
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await request("admin", { ...position, action: "inspect" }, admin)).status,
+    404,
+  );
+  assert.equal((await read(after.headers.get("etag")!)).status, 200);
+  assert.deepEqual(await (await request("status", ticket)).json(), {
+    state: "erased",
+    reason: "rights",
+  });
+});
