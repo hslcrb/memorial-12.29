@@ -7,14 +7,8 @@ import {
   tideIndices,
 } from "./weather-budget.ts";
 
-const durations = [190, 85, 140, 92, 73];
-export function climateAt(time: number) {
-  time %= durations.reduce((a, b) => a + b);
-  let start = 0;
-  while (time >= durations[start]) time -= durations[start++];
-  const a = Math.max(0, 1 - (durations[start] - time) / 15);
-  return { start, end: (start + 1) % 5, mix: a * a * (3 - 2 * a) };
-}
+import { Seasons, windLoad, seaResponse } from "./season.ts";
+export { climateAt, windLoad } from "./season.ts";
 
 // Damped spring under wind load. Substep long frames to keep the update stable.
 export function spring(
@@ -29,15 +23,6 @@ export function spring(
     bend += speed * h;
   }
   return { bend, speed };
-}
-
-export function windLoad(time: number, storm: number) {
-  return (
-    0.78 +
-    0.18 * Math.sin(0.81 * time) +
-    0.07 * Math.sin(1.8 * time) +
-    storm * 0.53
-  );
 }
 
 // We develop the sky plates in Blender. Composite in display space, then
