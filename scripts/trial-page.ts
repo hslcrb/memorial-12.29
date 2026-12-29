@@ -51,7 +51,12 @@ try {
       });
   }
   try {
-    await page.goto(site.url + "/development/phone/");
+    const response = await page.goto(site.url + "/development/phone/");
+    assert.ok(response && response.ok());
+    assert.match(
+      await response.text(),
+      /<button[^>]*class="phone-start"[^>]*disabled/,
+    );
     await shot("intro");
     await page.getByRole("button", { name: "측정 시작" }).tap();
     await page.locator("canvas[data-ready]").waitFor();
