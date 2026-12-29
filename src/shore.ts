@@ -3,7 +3,7 @@ import type { Anchor } from "./slots.ts";
 import type { Pattern, Tie } from "./cloth.ts";
 import type { ShoreUniforms } from "./weather.ts";
 import type { Ribbon } from "./shared.ts";
-import { prepareMarsh } from "./marsh.ts";
+import { prepareMarsh, inView } from "./marsh.ts";
 import {
   CAPACITY,
   segmentAt,
@@ -72,7 +72,7 @@ function place(mesh: Bundle, tie: Tie, color: T.Color, written: boolean) {
 // Two low-resolution strands per knot in the haze. They keep the close mesh's
 // lengths. Same-level ends share the drift of the air at each drop height.
 // A constant plane per peg level keeps distant layers in stable order.
-function farFabric(u: ShoreUniforms) {
+function farFabric(u: ShoreUniforms, compact: boolean) {
   const mat = new T.MeshStandardMaterial({
     roughness: 0.71,
     side: T.DoubleSide,
@@ -96,7 +96,10 @@ function farFabric(u: ShoreUniforms) {
     `,
       );
   };
-  return { mat, geo: new T.PlaneGeometry(1, 1, 1, 6).translate(0, -0.5, 0) };
+  return {
+    mat,
+    geo: new T.PlaneGeometry(1, 1, 1, compact ? 3 : 6).translate(0, -0.5, 0),
+  };
 }
 
 export function makeShore(
@@ -107,6 +110,7 @@ export function makeShore(
   messages: ReadonlyMap<string, Ribbon>,
   compact = false,
   invalidate: () => void = () => {},
+  initialBudget = compact ? 1 : 0,
 ) {
   const dressBank = prepareMarsh(coast, u, compact);
   const base = new T.Mesh(
@@ -130,16 +134,25 @@ export function makeShore(
   const { texture } = loom();
   const atlas = makeAtlas(),
     physics = simulation(patterns, texture, invalidate, compact);
+  physics.setBudget(initialBudget);
   let data = texture.image.data,
     visible = new Set<Anchor>(),
     layout: Anchor[] = [],
-    level = compact ? 1 : 0;
-  const satin = new T.MeshStandardMaterial({
-    roughness: 0.68,
-    metalness: 0,
-    side: T.DoubleSide,
-    vertexColors: true,
-  });
+    level = initialBudget;
+  // Preserve the custom fibre highlight and transmission terms on every
+  // tier. For the low-memory entry tier use diffuse lighting under them.
+  const satin =
+    initialBudget === 2
+      ? new T.MeshLambertMaterial({
+          side: T.DoubleSide,
+          vertexColors: true,
+        })
+      : new T.MeshStandardMaterial({
+          roughness: 0.68,
+          metalness: 0,
+          side: T.DoubleSide,
+          vertexColors: true,
+        });
   const sky = folded(satin, texture, u, atlas);
   const depth = folded(
     new T.MeshDepthMaterial({
@@ -149,13 +162,14 @@ export function makeShore(
     texture,
     u,
   );
-  const distant = farFabric(u);
+  const distant = farFabric(u, compact);
   const dummy = new T.Object3D();
   interface Strand {
     tie: Tie;
     label: string;
     color: T.Color;
     entry?: Ribbon;
+    drawn: boolean;
   }
   interface Span {
     group: T.Object3D;
@@ -166,8 +180,7 @@ export function makeShore(
     initialized: boolean;
     cast: boolean;
     detail: number;
-    left: number;
-    right: number;
+    dirty: boolean;
   }
   const tiles = new Map<number, Span>();
   // Only three spans have near cloth. Reuse the same instance buffers
@@ -179,46 +192,61 @@ export function makeShore(
   const frustum = new T.Frustum(),
     matrix = new T.Matrix4();
   const bounds = new T.Box3();
-  let left = -Infinity,
-    right = Infinity;
-
-  // Project a conservative slab of the fence onto its X axis. Include
-  // both loose ends, their windward sweep, and shadows cast onto the
-  // walking side by the low sun. Round outwards to half metre bins.
-  function clip(camera: T.Camera) {
-    camera.updateMatrixWorld();
-    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(matrix);
-    left = -Infinity;
-    right = Infinity;
-    for (const plane of frustum.planes) {
-      const { x, y, z } = plane.normal;
-      const support =
-        plane.constant + y * (y > 0 ? 1.6 : -0.55) + z * (z > 0 ? 6 : -0.14);
-      if (x > 1e-7) left = Math.max(left, -support / x);
-      else if (x < -1e-7) right = Math.min(right, -support / x);
-      else if (support < 0) {
-        left = Infinity;
-        right = -Infinity;
-        break;
-      }
+  // A section turns rigidly about its solved pivot. Its support fits a
+  // sphere of the undeformed vertex radius; the solver only contracts Z.
+  // This also covers knots (row zero) and the edges of handwritten strips.
+  const radii = patterns.map(({ geometry }) => {
+    const p = geometry.attributes.position;
+    let radius = 0;
+    for (const id of geometry.index.array)
+      radius = Math.max(radius, Math.hypot(p.getX(id), p.getY(id), p.getZ(id)));
+    return radius;
+  });
+  const supports = Array.from({ length: CAPACITY * 3 }, () => new T.Box3());
+  function measure(tie: Tie) {
+    const { root, row, a } = tie;
+    const start = row * ROWS * 8;
+    let xl = 0,
+      yl = 0,
+      zl = 0,
+      xh = 0,
+      yh = 0,
+      zh = 0;
+    for (let k = start + 8; k < start + ROWS * 8; k += 8) {
+      xl = Math.min(xl, data[k]);
+      xh = Math.max(xh, data[k]);
+      yl = Math.min(yl, data[k + 1]);
+      yh = Math.max(yh, data[k + 1]);
+      zl = Math.min(zl, data[k + 2]);
+      zh = Math.max(zh, data[k + 2]);
     }
-    left = Math.floor((left - 1.06) * 2) / 2;
-    right = Math.ceil((right + 3.4) * 2) / 2;
+    const box = supports[row];
+    const x = root.x + a.segment * 6;
+    box.min.set(x + xl, root.y + yl, root.z + zl);
+    box.max.set(x + xh, root.y + yh, root.z + zh);
+    box.expandByScalar(radii[styleOf(a)] * tie.width + 0.018);
   }
 
-  function upload(span: Span) {
-    const { bundles, strands, group } = span;
-    const x = group.position.x;
-    const lo = Math.max(-3, left - x),
-      hi = Math.min(3, right - x);
-    if (lo === span.left && hi === span.right) return;
-    span.left = lo;
-    span.right = hi;
+  function upload(span: Span, clip: boolean, moved: boolean, sun: number) {
+    if (!clip && !span.dirty) return;
+    const { bundles, strands } = span;
+    let dirty = span.dirty;
+    for (const strand of strands) {
+      const { tie } = strand;
+      const occupied = visible.has(tie.a);
+      if (clip && occupied && (span.dirty || moved)) measure(tie);
+      const draw =
+        occupied &&
+        (!clip || inView(frustum, supports[tie.row], span.cast, sun));
+      if (draw !== strand.drawn) dirty = true;
+      strand.drawn = draw;
+    }
+    if (!dirty) return;
+    span.dirty = false;
     for (const mesh of bundles) mesh.geometry.instanceCount = 0;
-    for (const { tie, color, entry } of strands) {
+    for (const { tie, color, entry, drawn } of strands) {
+      if (!drawn) continue;
       const a = tie.a;
-      if (tie.root.x < lo || tie.root.x > hi || !visible.has(a)) continue;
       place(bundles[styleOf(a)], tie, color, !!entry);
     }
     for (const mesh of bundles) {
@@ -240,9 +268,18 @@ export function makeShore(
       visible = new Set(layout);
       populate();
     }
+    const moved = data !== texture.image.data;
     data = texture.image.data;
     if (!visible.size) return false;
-    if (compact && camera) clip(camera);
+    if (compact && camera) {
+      camera.updateMatrixWorld();
+      matrix.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      );
+      frustum.setFromProjectionMatrix(matrix);
+    }
+    const sun = 0.35 + 0.6 * (u.clearDay?.value ?? 0);
     const fogRange =
       scene.fog instanceof T.FogExp2 ? 2.15 / scene.fog.density : Infinity;
     for (const [id, span] of tiles) {
@@ -264,23 +301,29 @@ export function makeShore(
         group.visible =
           closestDepth < fogRange && frustum.intersectsBox(bounds);
       } else group.visible = true;
-      if (range > 1) continue;
+      if (range > 1) {
+        if (compact && camera && group.visible)
+          dressBank.trim(group, frustum, sun);
+        continue;
+      }
       if (compact) {
         // Keep the actual wire and foliage near the observer, including
         // both sides of a seam. Distant neighbours use the flat diamonds.
-        const detail = distance > 5.6 ? 2 : range;
+        const detail = distance > (level === 2 ? 4.6 : 5.4) ? 2 : range;
         if (detail !== span.detail) {
           dressBank.lod(group, detail, level);
           span.detail = detail;
         }
-        const cast = distance < 4.35;
+        const cast = distance < (level === 2 ? 3.75 : 4.35);
         if (cast !== span.cast) {
           for (const m of group.children)
-            m.castShadow = cast && m !== span.light && m.name !== "Ground";
+            m.castShadow =
+              cast && m !== span.light && dressBank.casts(m.name, level);
           span.cast = cast;
         }
       }
-      if (span.near) upload(span);
+      if (compact && camera) dressBank.trim(group, frustum, sun);
+      if (span.near) upload(span, compact && !!camera, moved, sun);
     }
     return true;
   }
@@ -351,7 +394,7 @@ export function makeShore(
       if (!near && changed) distantStrands(span);
       span.near = near;
       span.initialized = true;
-      if (near) span.left = NaN;
+      if (near) span.dirty = true;
     }
     // Return outgoing buffers to the pool before assigning any incoming ones.
     for (const span of tiles.values()) {
@@ -377,6 +420,7 @@ export function makeShore(
           for (const m of span.bundles) m.removeFromParent();
           pool.push(span.bundles);
         }
+        dressBank.release(span.group);
         span.light.dispose();
         span.group.removeFromParent();
         tiles.delete(i);
@@ -392,6 +436,7 @@ export function makeShore(
         const strands = anchors(i).map((a) => ({
           tie: makeTie(a, patterns),
           label: key(a),
+          drawn: false,
           color: tint(a, false),
         }));
         const light = new T.InstancedMesh(
@@ -416,8 +461,7 @@ export function makeShore(
           initialized: false,
           cast: false,
           detail: range,
-          left: NaN,
-          right: NaN,
+          dirty: true,
         };
         tiles.set(i, span);
       }
@@ -427,7 +471,7 @@ export function makeShore(
       span.detail = range;
       for (const m of group.children)
         if (m !== span.light) {
-          m.castShadow = span.cast && m.name !== "Ground";
+          m.castShadow = span.cast && dressBank.casts(m.name, level);
           m.receiveShadow = range <= 2;
         }
       dressBank.lod(group, range, level);
@@ -523,10 +567,14 @@ export function makeShore(
     if (free && Math.abs(free.x - hit.x) < 2) return free;
   }
   function setBudget(value: number) {
+    physics.setBudget(value);
     level = value;
     for (const [id, span] of tiles) {
       span.detail = Math.abs(id - center);
       dressBank.lod(span.group, span.detail, level);
+      for (const m of span.group.children)
+        m.castShadow =
+          span.cast && m !== span.light && dressBank.casts(m.name, level);
     }
   }
   function dispose() {
@@ -546,5 +594,6 @@ export function makeShore(
     setBudget,
     dispose,
     spots: () => list,
+    occupied: () => layout.length,
   };
 }

@@ -41,6 +41,9 @@ try {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
   });
   await p.addInitScript(() => {
+    // Start at the standard phone tier regardless of CI host CPU count.
+    Object.defineProperty(navigator, "deviceMemory", { value: 8 });
+    Object.defineProperty(navigator, "hardwareConcurrency", { value: 8 });
     const trace: Trace = (window.budgetTrace = {
       jobs: 0,
       returns: 0,
@@ -99,7 +102,7 @@ try {
     }
     const viewport = proto.viewport;
     proto.viewport = function (x, y, w, h) {
-      if (w === h && [1024, 768].includes(w)) trace.shadows.push(w);
+      if (w === h && [1024, 512].includes(w)) trace.shadows.push(w);
       return viewport.call(this, x, y, w, h);
     };
   });
@@ -111,7 +114,7 @@ try {
   const r = await p.evaluate(() => window.budgetTrace);
   assert.equal(r.max, 1);
   assert.ok(r.returns >= 2 && new Set(r.poses).size > 1);
-  assert.ok(r.shadows.includes(1024) && r.shadows.includes(768));
+  assert.ok(r.shadows.includes(1024) && r.shadows.includes(512));
   assert.ok(r.widths[0] > r.widths.at(-1)!);
   assert.deepEqual(errors, []);
   console.log(

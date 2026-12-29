@@ -3,7 +3,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PlaneGeometry, Vector4, Mesh, type BufferGeometry } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { tideIndices, shadowCadence } from "../src/weather-budget.ts";
+import {
+  tideIndices,
+  shadowCadence,
+  domeIndices,
+  shadowSize,
+} from "../src/weather-budget.ts";
 import { cloudDrift, transmissionAt } from "../src/clouds.ts";
 import { makeNoise } from "../src/weather.ts";
 
@@ -93,4 +98,32 @@ test("faint, rain-covered sunlight can reuse more shadow passes on phones", () =
     assert.equal(shadowCadence(level, 0.2), shadowCadence(level, 0));
     assert.ok(shadowCadence(level, 1) > 2 * shadowCadence(level, 0));
   }
+});
+
+test("the compact Blender sky is watertight at the poles and across the panorama wrap", async () => {
+  const file = readFileSync("public/air.glb");
+  const { scene } = await new GLTFLoader().parseAsync(
+    file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
+    "",
+  );
+  const sky = scene.getObjectByName("Sky");
+  assert.ok(sky instanceof Mesh);
+  const dome = domeIndices(sky.geometry);
+  assert.ok(dome);
+  assert.equal(dome.count / 3, 48);
+  const edges = new Set<string>();
+  for (let i = 0; i < dome.count; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = dome.getX(i + j),
+        b = dome.getX(i + ((j + 1) % 3));
+      assert.notEqual(a, b);
+      assert.ok(!edges.has(a + "-" + b));
+      edges.add(a + "-" + b);
+    }
+  }
+  for (const key of edges)
+    assert.ok(edges.has(key.split("-").reverse().join("-")));
+  const plane = new PlaneGeometry();
+  assert.equal(domeIndices(plane), plane.index);
+  assert.equal(shadowSize(2), 512);
 });

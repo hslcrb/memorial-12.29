@@ -1,6 +1,6 @@
 {
   "name": "memorial-1229",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,10 @@
     "check:budget": "node scripts/draw-budget.ts",
     "check:motion": "node scripts/motion.ts",
     "check:storm": "tsx scripts/storm.ts",
-    "check:walk": "node scripts/walk.ts"
+    "check:walk": "node scripts/walk.ts",
+    "check:phone": "node scripts/phone.ts",
+    "check:swept": "tsx scripts/swept.ts",
+    "check:trial": "node scripts/trial-page.ts"
   },
   "dependencies": {
     "marked": "18.4.4",

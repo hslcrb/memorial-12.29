@@ -29,6 +29,10 @@ export function simulation(
     sent = -1,
     drawn = -1,
     finished = -1;
+  let rate = compact ? 24 : 36;
+  function setBudget(value: number) {
+    rate = compact ? (value === 2 ? 18 : 24) : 36;
+  }
   let lastTime = -1,
     lastWind = 0;
   function fallback() {
@@ -72,20 +76,23 @@ export function simulation(
     if (!arrangement) return false;
     let changed = false;
     function exchange() {
-      if (finished !== revision) return;
+      // A handoff can race a worker reply. Keep the last step of the
+      // currently drawn span, so retained cloth does not skip a sweep.
+      // Never apply the reply to a different occupant of a recycled row.
+      if (finished < 0 || (finished !== revision && finished !== drawn)) return;
       const previous = texture.image.data;
       texture.image.data = other;
       other = previous;
       texture.needsUpdate = true;
-      changed = drawn !== revision;
-      drawn = revision;
+      changed = drawn !== finished;
+      drawn = finished;
       finished = -1;
     }
     exchange();
     if (
       !busy &&
       (sent !== revision ||
-        time - lastTime >= 1 / (compact ? 24 : 36) - 0.0001 ||
+        time - lastTime >= 1 / rate - 0.0001 ||
         (time === lastTime && lastWind !== wind))
     ) {
       const next = sent !== revision;
@@ -115,5 +122,5 @@ export function simulation(
     }
     return changed;
   }
-  return { arrange, advance, dispose: () => worker?.terminate() };
+  return { arrange, advance, setBudget, dispose: () => worker?.terminate() };
 }

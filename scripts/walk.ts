@@ -50,6 +50,13 @@ try {
         message: "기억",
         ...(slot % 2 ? { ink: "1AFF___.AAABBB" } : {}),
       });
+  await page.addInitScript(
+    (n) => {
+      Object.defineProperty(navigator, "hardwareConcurrency", { value: n });
+      Object.defineProperty(navigator, "deviceMemory", { value: n });
+    },
+    process.argv.includes("--low") ? 4 : 8,
+  );
   await page.addInitScript((fixtures) => {
     const liveFetch = window.fetch.bind(window);
     window.fetch = (resource, init) => {
@@ -171,6 +178,17 @@ try {
     console.log(await page.evaluate(() => window.stormWalk), errors);
   }
   const trace = await page.evaluate(() => window.stormWalk);
+  const info = await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>("#place")!;
+    return { level: c.dataset.level, width: c.width, height: c.height };
+  });
+  console.log(
+    info,
+    "submitted",
+    trace.frames.reduce((a, b) => a + b, 0),
+  );
+  if (!process.env.BASELINE)
+    assert.equal(info.level, process.argv.includes("--low") ? "2" : "1");
   assert.deepEqual(trace.centers, [0, -1]);
   assert.equal(trace.shifts, 1);
   assert.ok(trace.poses >= 2 && Math.max(...trace.wind) > 1.2);

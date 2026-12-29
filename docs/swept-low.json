@@ -1,0 +1,65 @@
+{
+  "command": "npm run check:swept -- --low --save",
+  "searchSections": [
+    -10,
+    10
+  ],
+  "denseCentreMetres": -6.543478260869565,
+  "anchorsPerMetre": 52,
+  "tiesPerPose": 576,
+  "rainPreset": 508,
+  "rainAmount": 1,
+  "simulationSecondsPerModel": 18,
+  "walkingMetresPerSecond": 1.62,
+  "turnAtSeconds": 9,
+  "extraReturnLoadPeak": 0.55,
+  "scope": "All occupied near-field faces. Different ribbons including their knots, both tails of each ribbon from their first rows. Continuous linear vertex paths between poses of retained addresses. New addresses tested at arrival. Counts are strip pair events. Excludes one tail against itself, own knot and far impostors. Unresolved intervals fail. Execution is wall time on a local CPU test host, not device FPS.",
+  "results": [
+    {
+      "model": "mobile-low",
+      "posesPerSecond": 18,
+      "frames": 324,
+      "transitions": 323,
+      "route": [
+        -2,
+        -1,
+        0,
+        -1,
+        -2
+      ],
+      "peakRainWind": 1.517153,
+      "peakStressWind": 2.008365,
+      "triangles": 72452046,
+      "overlaps": 151613,
+      "movingTriangles": 71928439,
+      "triangleCandidates": 8468,
+      "retainedTies": 185280,
+      "distinct": 0,
+      "oppositeTails": 0,
+      "unresolved": 0,
+      "onCloth": 29718,
+      "onWire": 3346,
+      "held": 107836,
+      "ownTail": 890510,
+      "releases": 32084,
+      "controls": [
+        {
+          "frame": 0,
+          "distinct": 5920,
+          "oppositeTails": 730
+        },
+        {
+          "frame": 81,
+          "distinct": 5834,
+          "oppositeTails": 862
+        },
+        {
+          "frame": 243,
+          "distinct": 5506,
+          "oppositeTails": 1065
+        }
+      ],
+      "executionSeconds": 80.088
+    }
+  ]
+}

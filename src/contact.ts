@@ -103,9 +103,11 @@ export function createContacts(patterns: Profile[]) {
   const wire = meshDepth(),
     surface = new Float32Array(cells);
   // -1 = wire, 0..575 = one of the three near spans.
-  const owner = new Int16Array(cells),
-    secondId = new Int16Array(cells),
-    second = new Float32Array(cells);
+  const owner = new Int16Array(cells);
+  // For each cross section retain A, B in segment-local grid coordinates,
+  // and B's depth interval. They survive a handoff to the adjacent span.
+  const footprint = new Int16Array(ROWS * CAPACITY * 3 * 8);
+  const elevation = new Float32Array(ROWS * CAPACITY * 3 * 2);
   const knotFloor = new Float32Array(cells),
     knotId = new Int16Array(cells);
   // Rasterise the fixed folds once per change of visible anchors. A higher
@@ -155,8 +157,8 @@ export function createContacts(patterns: Profile[]) {
       }
     }
   }
-  let state = new Float32Array(step * CAPACITY * 3);
-  let previous = new Float32Array(step * CAPACITY * 3);
+  const state = new Float32Array(step * CAPACITY * 3);
+  const previous = new Float32Array(step * CAPACITY * 3);
   const owners = new Array<HeldTie | undefined>(CAPACITY * 3);
   const boxes = new Int32Array(ROWS * 4),
     required = new Float32Array(ROWS);
@@ -175,6 +177,7 @@ export function createContacts(patterns: Profile[]) {
     releases: 0,
     onWire: 0,
     onCloth: 0,
+    ownTail: 0,
   };
   function arrange(spots: Anchor[], center: number) {
     origin = center * 6;
@@ -206,7 +209,7 @@ export function createContacts(patterns: Profile[]) {
   function advance(time: number, wind: number, out: Float32Array) {
     const dt = limit(time - then, 1 / 90, 1 / 30);
     if (time === then && !ties.some((t) => t.fresh) && wind === lastWind) {
-      out.set(state);
+      out.set(previous);
       return stats;
     }
     surface.set(wire);
@@ -217,6 +220,7 @@ export function createContacts(patterns: Profile[]) {
       stats.catches =
       stats.releases =
       stats.onWire =
+      stats.ownTail =
       stats.onCloth =
         0;
     const drag = Math.exp(-dt * 14);
@@ -226,6 +230,7 @@ export function createContacts(patterns: Profile[]) {
       const x = tie.root.x + (6 * tie.a.segment - origin),
         y = tie.root.y;
       const z = tie.root.z;
+      const shift = (6 * tie.a.segment - origin) * density;
       const radius = tie.spans;
       const mass = wind * wind * tie.exposure;
       const windward =
@@ -341,7 +346,28 @@ export function createContacts(patterns: Profile[]) {
             out[i + 1],
             -0.014 - min(0.14, fall) - 0.6 * min(0.35, abs(out[i])),
           );
-          const depthScale = 0.11 + 0.2 * min(1, fall * 10);
+          if (k === start) {
+            out[i] = side ? -0.0105 : 0.0105;
+            out[i + 1] = -0.01;
+          } else if (k === start + 1) {
+            out[i] = side ? -0.014 : 0.014;
+            out[i + 1] = -0.022;
+          } else if (k === start + 2) {
+            out[i] = side ? -0.018 : 0.018;
+            out[i + 1] = -0.055;
+          } else {
+            out[i + 1] = min(out[i + 1], -0.045 - min(0.156, fall * 1.35));
+          }
+          if (!tie.fresh) {
+            const pace = 0.004 + fall * 0.055;
+            out[i] = limit(out[i], state[i] - pace, state[i] + pace);
+            out[i + 1] = limit(
+              out[i + 1],
+              state[i + 1] - pace,
+              state[i + 1] + pace,
+            );
+          }
+          const depthScale = 0.1 + 0.14 * min(1, fall * 10);
           out[i + 3] = depthScale;
           const a = out[i + 4],
             b = out[i + 5],
@@ -379,16 +405,54 @@ export function createContacts(patterns: Profile[]) {
             z1 = max(z1, h);
           }
           const size = tie.width;
-          const u = x + 10 + out[i],
+          const u = tie.root.x + 10 + out[i],
             v = y + 0.25 + out[i + 1];
-          const xlo = limit(((u + x0 * size) * density) | 0, 0, stride - 1),
-            xhi = limit(((u + x1 * size) * density) | 0, 0, stride - 1);
-          const ylo = limit(((v + y0 * size) * density) | 0, 0, height - 1),
-            yhi = limit(((v + y1 * size) * density) | 0, 0, height - 1);
+          // At the current tick we predict C, publish B, and cover both A→B
+          // and B→C in the fence plane. On the next tick C uses B,C,D.
+          // Thus a pair whose linear sweeps overlap shares cells at BOTH
+          // endpoints. Ordered depth bounds there separate it for all t.
+          const a0 = ((u + x0 * size) * density) | 0,
+            a1 = ((u + x1 * size) * density) | 0,
+            b0 = ((v + y0 * size) * density) | 0,
+            b1 = ((v + y1 * size) * density) | 0;
           const depth = z + slope * (y + out[i + 1]);
-          minZ[k] = z0 * size + depth;
-          maxZ[k] = z1 * size + depth;
+          const lo = z0 * size + depth,
+            hi = z1 * size + depth;
+          const h = i >> 2;
           out[i + 2] = min(out[i + 2], 0.024 - slope * out[i + 1]);
+          if (tie.fresh) {
+            footprint[i] = footprint[i + 4] = a0;
+            footprint[i + 1] = footprint[i + 5] = a1;
+            footprint[i + 2] = footprint[i + 6] = b0;
+            footprint[i + 3] = footprint[i + 7] = b1;
+            elevation[h] = lo;
+            elevation[h + 1] = hi;
+            for (let j = i; j < i + 8; j++) state[j] = out[j];
+          }
+          const xlo = max(0, shift + min(a0, footprint[i], footprint[i + 4])),
+            xhi = min(
+              stride - 1,
+              shift + max(a1, footprint[i + 1], footprint[i + 5]),
+            ),
+            ylo = max(0, min(b0, footprint[i + 2], footprint[i + 6])),
+            yhi = min(height - 1, max(b1, footprint[i + 3], footprint[i + 7]));
+          minZ[k] = elevation[h];
+          maxZ[k] = elevation[h + 1];
+          elevation[h] = lo;
+          elevation[h + 1] = hi;
+          footprint[i] = footprint[i + 4];
+          footprint[i + 1] = footprint[i + 5];
+          footprint[i + 2] = footprint[i + 6];
+          footprint[i + 3] = footprint[i + 7];
+          footprint[i + 4] = a0;
+          footprint[i + 5] = a1;
+          footprint[i + 6] = b0;
+          footprint[i + 7] = b1;
+          for (let j = i; j < i + 8; j++) {
+            const c = out[j];
+            out[j] = state[j];
+            state[j] = c;
+          }
           required[k] = out[i + 2];
           if (k > start) {
             // Enclose *all* triangles between consecutive edges, including
@@ -407,13 +471,10 @@ export function createContacts(patterns: Profile[]) {
                 j++
               ) {
                 if (surface[j] > floor) {
-                  if (owner[j] !== tie.row || k > start + 3) {
-                    floor = surface[j];
-                    who = owner[j];
-                  } else if (second[j] > floor) {
-                    floor = second[j];
-                    who = secondId[j];
-                  }
+                  // The tucked end is a real obstacle even at the joint.
+                  // No own-knot exemption applies to the opposite tail.
+                  floor = surface[j];
+                  who = owner[j];
                 }
                 if (knotFloor[j] > floor && knotId[j] !== tie.row) {
                   floor = knotFloor[j];
@@ -426,6 +487,7 @@ export function createContacts(patterns: Profile[]) {
             if (load > 0) {
               if (who < 0) stats.mesh++;
               else stats.cloth++;
+              if (who === tie.row) stats.ownTail++;
               if (
                 k === hold.k &&
                 (who === hold.who || (who < 0 && hold.who < 0))
@@ -454,7 +516,7 @@ export function createContacts(patterns: Profile[]) {
         for (let k = end; k > start + 1; k--)
           required[k - 1] = max(
             required[k - 1],
-            required[k] - 0.68 * radius[k],
+            required[k] - max(0.027, 1.15 * radius[k]),
           );
         for (let k = start; k <= end; k++) {
           const i = ix + k * 8;
@@ -471,10 +533,6 @@ export function createContacts(patterns: Profile[]) {
               j++
             )
               if (surface[j] < top) {
-                if (owner[j] !== tie.row) {
-                  second[j] = surface[j];
-                  secondId[j] = owner[j];
-                }
                 surface[j] = top;
                 owner[j] = tie.row;
               }
@@ -482,7 +540,10 @@ export function createContacts(patterns: Profile[]) {
         }
         if (slot && !hold.k && time >= (hold.cool || 0) && !tie.fresh) {
           const i = ix + 8 * slot;
-          if (abs(out[i] - state[i]) + abs(out[i + 1] - state[i + 1]) < 0.012) {
+          if (
+            abs(out[i] - previous[i]) + abs(out[i + 1] - previous[i + 1]) <
+            0.012
+          ) {
             hold.k = slot;
             hold.who = barrier;
             hold.lost = 0;
@@ -497,17 +558,11 @@ export function createContacts(patterns: Profile[]) {
           }
         }
       }
-      // A newly arrived knot starts at rest regardless of the previous
-      // occupant of its recycled slot. Other ties keep the last pose.
-      if (tie.fresh) state.set(out.subarray(ix, ix + step), ix);
       tie.fresh = false;
     }
-    // The caller transfers out to the renderer. Keep a private copy of
-    // just this pose and rotate both history buffers without per-tie views.
-    const reusable = previous;
-    previous = state;
-    state = reusable;
-    state.set(out);
+    // B is the solved frame retained for repeated samples and Verlet history.
+    // The caller transfers out. State already holds the next planar sample C.
+    previous.set(out);
     then = time;
     lastWind = wind;
     return stats;

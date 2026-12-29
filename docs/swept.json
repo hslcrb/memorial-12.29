@@ -1,0 +1,111 @@
+{
+  "command": "npm run check:swept -- --save",
+  "searchSections": [
+    -10,
+    10
+  ],
+  "denseCentreMetres": -6.543478260869565,
+  "anchorsPerMetre": 52,
+  "tiesPerPose": 576,
+  "rainPreset": 508,
+  "rainAmount": 1,
+  "simulationSecondsPerModel": 18,
+  "walkingMetresPerSecond": 1.62,
+  "turnAtSeconds": 9,
+  "extraReturnLoadPeak": 0.55,
+  "scope": "All occupied near-field faces. Different ribbons including their knots, both tails of each ribbon from their first rows. Continuous linear vertex paths between poses of retained addresses. New addresses tested at arrival. Counts are strip pair events. Excludes one tail against itself, own knot and far impostors. Unresolved intervals fail. Execution is wall time on a local CPU test host, not device FPS.",
+  "results": [
+    {
+      "model": "mobile",
+      "posesPerSecond": 24,
+      "frames": 432,
+      "transitions": 431,
+      "route": [
+        -2,
+        -1,
+        0,
+        -1,
+        -2
+      ],
+      "peakRainWind": 1.517098,
+      "peakStressWind": 2.008667,
+      "triangles": 96602578,
+      "overlaps": 204696,
+      "movingTriangles": 96078971,
+      "triangleCandidates": 11304,
+      "retainedTies": 247488,
+      "distinct": 0,
+      "oppositeTails": 0,
+      "unresolved": 0,
+      "onCloth": 34749,
+      "onWire": 3838,
+      "held": 150969,
+      "ownTail": 1163775,
+      "releases": 37540,
+      "controls": [
+        {
+          "frame": 0,
+          "distinct": 5919,
+          "oppositeTails": 727
+        },
+        {
+          "frame": 108,
+          "distinct": 5835,
+          "oppositeTails": 862
+        },
+        {
+          "frame": 324,
+          "distinct": 5507,
+          "oppositeTails": 1062
+        }
+      ],
+      "executionSeconds": 78.21
+    },
+    {
+      "model": "desktop",
+      "posesPerSecond": 36,
+      "frames": 648,
+      "transitions": 647,
+      "route": [
+        -2,
+        -1,
+        0,
+        -1,
+        -2
+      ],
+      "peakRainWind": 1.517137,
+      "peakStressWind": 2.008851,
+      "triangles": 295744416,
+      "overlaps": 336853,
+      "movingTriangles": 294677472,
+      "triangleCandidates": 5385,
+      "retainedTies": 371904,
+      "distinct": 0,
+      "oppositeTails": 0,
+      "unresolved": 0,
+      "onCloth": 36232,
+      "onWire": 4012,
+      "held": 245643,
+      "ownTail": 1720538,
+      "releases": 39251,
+      "controls": [
+        {
+          "frame": 0,
+          "distinct": 5955,
+          "oppositeTails": 711
+        },
+        {
+          "frame": 162,
+          "distinct": 5865,
+          "oppositeTails": 854
+        },
+        {
+          "frame": 486,
+          "distinct": 5492,
+          "oppositeTails": 1045
+        }
+      ],
+      "executionSeconds": 192.029
+    }
+  ]
+}

@@ -23,7 +23,7 @@ test("돌풍과 긴 프레임에도 매듭은 그대로, 철망과 곁의 천에
     { data } = loom();
   const full = [-1, 0, 1].flatMap(anchors);
   solver.arrange(full, 0);
-  const trace = { onCloth: 0, onWire: 0, held: 0, releases: 0 };
+  const trace = { ownTail: 0, onCloth: 0, onWire: 0, held: 0, releases: 0 };
   const row = ROWS * 8;
   const fixed: Float32Array[] = [];
   let time = 0;
@@ -37,6 +37,10 @@ test("돌풍과 긴 프레임에도 매듭은 그대로, 철망과 곁의 천에
     for (let p = 0; p < data.length; p += row) {
       if (!i) fixed.push(data.slice(p, p + 8));
       else assert.deepEqual(data.subarray(p, p + 8), fixed[p / row]);
+      assert.ok(
+        data[p + 8] > 0 && data[p + 26 * 8] < 0,
+        "two separate knot exits",
+      );
       for (let q = p + 8; q < p + row; q += 8) {
         const distance =
           q === p + 8 || q === p + 26 * 8

@@ -68,7 +68,7 @@ try {
     await shot(p, name);
   }
   console.log("five weather modes");
-  await p.mouse.click(272, 435);
+  await p.mouse.click(264, 435);
   assert.equal(await p.locator("#title").textContent(), "리본에 글 남기기");
   assert.equal(await p.locator("#colors").isHidden(), true);
   const message = "시험용 글 · 함께 기억합니다";
@@ -89,7 +89,7 @@ try {
   await reloaded;
   await p.locator("[data-ready]").waitFor();
   await p.waitForTimeout(800);
-  await p.mouse.click(272, 435);
+  await p.mouse.click(264, 435);
   assert.equal(await p.locator("blockquote").textContent(), message);
   assert.equal(await p.locator("#write").isHidden(), true);
   await p.locator("#beside").click();

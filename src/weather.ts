@@ -1,6 +1,11 @@
 import * as T from "three";
 import { cloudDrift, transmissionAt } from "./clouds.ts";
-import { shadowCadence, shadowSize, tideIndices } from "./weather-budget.ts";
+import {
+  domeIndices,
+  shadowCadence,
+  shadowSize,
+  tideIndices,
+} from "./weather-budget.ts";
 
 const durations = [190, 85, 140, 92, 73];
 export function climateAt(time: number) {
@@ -54,6 +59,7 @@ vec3 plate(sampler2D imageMap,vec2 uv,bool detail) {
   dx.x-=round(dx.x);
   dy.x-=round(dy.x);
   vec3 base=textureGrad(imageMap,uv,dx,dy).rgb;
+  if (budget>1.5) return base;
   return base+.43*(base-textureLod(imageMap,uv,5.4-mipBias).rgb);
 }
 vec3 atmosphere(vec3 ray,bool detail) {
@@ -67,6 +73,7 @@ vec3 atmosphere(vec3 ray,bool detail) {
   if(detail || rain+snow<1.) glow=pow(max(0.,cos(az)),12.)*exp(-abs(alt-.095)*4.);
   vec3 c=vec3(0.);
   if(rain+snow<1.){
+    if(clearDay<1.){
     c=plate(evening,vec2(st.x,st.y+.013*(1.-smoothstep(.0,.079,alt))),detail);
     c=mix(c*c*1.03,c,vec3(.76,.75,.9));
     c*=mix(vec3(1.02,1.,1.02),vec3(1.29,.95,.79),glow+.45*exp(-abs(alt)*5.));
@@ -74,6 +81,7 @@ vec3 atmosphere(vec3 ray,bool detail) {
     c=mix(c,c*vec3(.72,.77,1.01)+vec3(.216,.102,.078)*exp(-abs(alt-.1)*3.),dawn);
     c=mix(c,vec3(.96,.79,.70)+vec3(.14,.033,-.025)*glow,
           .25*(1.-smoothstep(.0,.083,alt)));
+    }
     if (clearDay>.001) {
       vec3 sky=plate(blue,st+vec2(0.,.016),detail)*vec3(.76,.956,1.16);
       sky=mix(sky,vec3(.87,.94,.98),.56*exp(-abs(alt)*15.));
@@ -151,7 +159,7 @@ void main(){
   vec3 b=chop(q*vec2(.086,.143)+t*vec2(.027,-.076));
   vec3 c=chop((q+.031*b.xy)*vec2(.265,.338)-t*vec2(.073,.134));
   vec3 f=c;
-  if(budget<1.5||rain>.0) f=chop(p*vec2(.64,.95)+t*vec2(.125,-.269));
+  if(budget<1.5) f=chop(p*vec2(.64,.95)+t*vec2(.125,-.269));
   vec2 capillary=.26*a.xy+.18*b.xy+.14*c.xy+(.09+rain*.17)*f.xy;
   // Across a grazing surface the pixel footprint is many times longer
   // than it is wide. Retain distant bands of crossed swell under the haze.
@@ -286,7 +294,7 @@ function precipitation(scene: T.Scene, u: WeatherUniforms) {
       depthWrite: false,
       vertexShader: `
       attribute vec3 seed;
-      uniform float clockTime,snow,rain,fallDistance;
+      uniform float clockTime,snow,rain,fallDistance,budget;
       uniform vec2 viewport;
       varying float opacity;
       varying vec2 disc;
@@ -296,12 +304,16 @@ function precipitation(scene: T.Scene, u: WeatherUniforms) {
         float gust=.034*sin(1.42*t+seed.y*6.);
         vec3 fall=vec3(.13*t+gust+snow*.046*sin(t+seed.z*61.),
                        -fallDistance*size,.033*t);
-        vec3 r=vec3(19.,10.,19.);
+        float span=budget>1.5?15.:budget>.5?17.:19.;
+        vec3 r=vec3(span,10.,span);
+        // Scale horizontal drift inversely with the compact volume so
+        // that rain keeps its ground speed when the budget changes.
+        fall.xz*=19./span;
         vec3 p=(fract(seed+fall-cameraPosition/r)-.5)*r;
         float d=length(p);
-        opacity=(1.-smoothstep(5.,9.,d))*(.78*snow+.42*rain)*size;
+        opacity=(1.-smoothstep(5.,.47*span,d))*(.78*snow+.42*rain)*size;
         disc=position.xy;
-        if(d>=9.){gl_Position=vec4(2.,2.,2.,1.);return;}
+        if(d>=.47*span){gl_Position=vec4(2.,2.,2.,1.);return;}
         gl_Position=projectionMatrix*viewMatrix*vec4(p+cameraPosition,1.);
         float pixels=(snow*4.6+rain*25.)*size*clamp(5./max(.01,d),.55,2.);
         vec2 offset=vec2(disc.x/(1.+rain*10.)-.24*rain*disc.y,disc.y);
@@ -373,13 +385,15 @@ export type WeatherUniforms = Awaited<ReturnType<typeof uniforms>>;
 export type ShoreUniforms = Pick<
   WeatherUniforms,
   "clockTime" | "rain" | "snow" | "wind"
->;
+> &
+  Partial<Pick<WeatherUniforms, "clearDay">>;
 
 export async function makeWeather(
   scene: T.Scene,
   air: T.Object3D,
   camera: T.Camera,
   compact = false,
+  initialBudget = compact ? 1 : 0,
 ) {
   const u = await uniforms(compact);
   // Use a low-resolution plate for the broad reflection in brushed metal.
@@ -393,6 +407,7 @@ export async function makeWeather(
     ocean = air.getObjectByName("Ocean");
   if (!(sky instanceof T.Mesh) || !(ocean instanceof T.Mesh))
     throw Error("Sky or Ocean missing from air.glb");
+  if (compact) sky.geometry.setIndex(domeIndices(sky.geometry));
   sky.material = new T.ShaderMaterial({
     uniforms: u,
     side: T.DoubleSide,
@@ -455,10 +470,10 @@ export async function makeWeather(
     sun.shadow.mapSize.set(size, size);
     // Three keeps an existing target when only mapSize changes.
     sun.shadow.map?.setSize(size, size);
-    drops.geometry.instanceCount = [7200, 4800, 3300][level];
+    drops.geometry.instanceCount = [7200, 3800, 2400][level];
     invalidate();
   }
-  setBudget(compact ? 1 : 0);
+  setBudget(initialBudget);
   return {
     u,
     invalidate,
@@ -469,7 +484,7 @@ export async function makeWeather(
       environment.dispose();
       sun.shadow.dispose();
     },
-    update(time: number, season: number) {
+    update(time: number, season: number, extraLoad = 0) {
       const { start, end, mix } = climateAt(season);
       modes.forEach((name, i) => {
         u[name].value = start === i + 1 ? 1 - mix : end === i + 1 ? mix : 0;
@@ -490,7 +505,7 @@ export async function makeWeather(
             )
           : eveningLight;
       u.transmission.value = light;
-      const load = windLoad(time, storm);
+      const load = windLoad(time, storm) + extraLoad;
       springState = spring(springState, load, Math.min(0.1, time - lastTime));
       u.wind.value = springState.bend;
       // Integrate speed as snow turns to rain, keeping every drop continuous.
@@ -505,7 +520,15 @@ export async function makeWeather(
         .multiplyScalar(0.93 + 0.07 * light);
       u.mist.value.copy(fog.color).convertLinearToSRGB();
       fog.density = 0.042 + snow * 0.029 + storm * 0.041;
-      if (
+      // Dense rain removes nearly all direct light. Preserve the allocated
+      // target and compiled shader but stop casting until the cloud lifts.
+      const oldShadow = sun.shadow.intensity;
+      sun.shadow.intensity =
+        u.budget.value === 2 ? T.MathUtils.clamp((0.98 - storm) * 10, 0, 1) : 1;
+      if (sun.shadow.intensity === 0 && sun.shadow.map) {
+        sun.shadow.needsUpdate = false;
+      } else if (
+        oldShadow === 0 ||
         sun.shadow.needsUpdate ||
         time - shadowAt >= shadowCadence(u.budget.value, storm) - 1e-6 ||
         Math.abs(camera.position.x - shadowX) >
