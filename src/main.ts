@@ -1,25 +1,32 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { makeWeather } from "./weather.js";
-import { makeShore } from "./shore.js";
-import { sharedRibbons } from "./shared.js";
-import { makeMarker } from "./marker.js";
-import { makeSheet } from "./sheet.js";
-import { closestFree, segmentAt, key } from "./slots.js";
+import { makeWeather } from "./weather.ts";
+import { makeShore } from "./shore.ts";
+import { sharedRibbons } from "./shared.ts";
+import { makeMarker } from "./marker.ts";
+import { makeSheet } from "./sheet.ts";
+import { closestFree, segmentAt, key } from "./slots.ts";
 
-const $ = (id) => document.getElementById(id);
-const canvas = $("place"),
-  hint = $("pointer"),
-  messages = new Map();
-const clamp = T.MathUtils.clamp;
-let timeout;
-function notify(text, ms = 3200) {
-  clearTimeout(timeout);
-  $("status").textContent = text;
-  timeout = setTimeout(() => ($("status").textContent = ""), ms);
-}
+import { $ } from "./dom.ts";
+import type { Anchor } from "./slots.ts";
+import type { Ribbon } from "./shared.ts";
 
-async function start() {
+export async function start(signal: AbortSignal) {
+  const listen = <K extends keyof WindowEventMap>(
+    event: K,
+    handler: (e: WindowEventMap[K]) => void,
+  ) => window.addEventListener(event, handler, { signal });
+  const canvas = $("place"),
+    hint = $("pointer"),
+    messages = new Map<string, Ribbon>();
+  const clamp = T.MathUtils.clamp;
+  let timeout: number;
+  function notify(text: string, ms = 3200) {
+    clearTimeout(timeout);
+    $("status").textContent = text;
+    timeout = window.setTimeout(() => ($("status").textContent = ""), ms);
+  }
+
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(60, 1, 0.035, 750);
   camera.position.set(0.34, 1.63, 1.44);
@@ -27,7 +34,7 @@ async function start() {
   let level = compact ? 1 : 0;
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !compact,
     powerPreference: "high-performance",
   });
   renderer.shadowMap.enabled = true;
@@ -48,13 +55,14 @@ async function start() {
     camera.updateProjectionMatrix();
   }
   size();
-  addEventListener("resize", size);
+  listen("resize", size);
   const loader = new GLTFLoader();
-  async function model(name) {
+  async function model(name: string) {
     const path = "/" + name + ".glb";
-    if (import.meta.env.DEV) return (await loader.loadAsync(path)).scene;
-    const response = await fetch(path + ".bin");
-    if (!response.ok) throw new Error(path);
+    if (process.env.NODE_ENV === "development")
+      return (await loader.loadAsync(path)).scene;
+    const response = await fetch(path + ".bin", { signal });
+    if (!response.ok || !response.body) throw new Error(path);
     const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
     return (
       await loader.parseAsync(await new Response(stream).arrayBuffer(), "/")
@@ -62,14 +70,43 @@ async function start() {
   }
   // Use model download time for the first read. A slow shader compilation
   // should not consume the network timeout of an already completed response.
-  let shore;
+  let initialShore: ReturnType<typeof makeShore> | undefined;
+  let nextFrame = 0;
+  const schedule = () => {
+    if (!signal.aborted) nextFrame = requestAnimationFrame(frame);
+  };
+  signal.addEventListener(
+    "abort",
+    () => {
+      cancelAnimationFrame(nextFrame);
+      window.clearTimeout(timeout);
+      scene.traverse((mesh) => {
+        if (!(mesh instanceof T.Mesh || mesh instanceof T.Points)) return;
+        mesh.geometry.dispose();
+        for (const material of Array.isArray(mesh.material)
+          ? mesh.material
+          : [mesh.material]) {
+          for (const value of Object.values(material))
+            if (value instanceof T.Texture) value.dispose();
+          material.dispose();
+        }
+        mesh.customDepthMaterial?.dispose();
+      });
+      initialShore?.dispose();
+      renderer.dispose();
+      delete canvas.dataset.ready;
+      delete canvas.dataset.marker;
+    },
+    { once: true },
+  );
   let dirty = true,
     poseReady = false;
   const shared = sharedRibbons({
+    signal,
     messages,
     active: () => !document.hidden,
     refresh() {
-      shore?.refresh();
+      initialShore?.refresh();
       dirty = true;
     },
     failed() {
@@ -81,41 +118,69 @@ async function start() {
   const [coast, air] = await Promise.all(["coast", "air"].map(model));
   const pen = new FontFace("Pen", "url(/pen.woff2)");
   try {
-    document.fonts.add(await pen.load());
+    await pen.load();
+    signal.throwIfAborted();
+    document.fonts.add(pen);
+    signal.addEventListener("abort", () => document.fonts.delete(pen), {
+      once: true,
+    });
   } catch {
     console.warn("손글씨 글꼴이 없어 기본 글꼴을 씁니다.");
   }
+  signal.throwIfAborted();
   const weather = await makeWeather(scene, air, camera, compact);
-  shore = makeShore(scene, coast, air, weather.u, messages, compact, () => {
-    poseReady = true;
-  });
-  const marker = makeMarker(scene, () => {
-    dirty = true;
-    canvas.dataset.marker = "ready";
-  });
+  if (signal.aborted) {
+    weather.dispose();
+    return;
+  }
+  signal.addEventListener("abort", () => weather.dispose(), { once: true });
+  const shore = (initialShore = makeShore(
+    scene,
+    coast,
+    air,
+    weather.u,
+    messages,
+    compact,
+    () => {
+      poseReady = true;
+    },
+  ));
+  const marker = makeMarker(
+    scene,
+    () => {
+      dirty = true;
+      canvas.dataset.marker = "ready";
+    },
+    signal,
+  );
+  const cursor = new T.Vector2();
   const raycast = new T.Raycaster();
-  const keys = new Set();
+  const keys = new Set<string>();
   let yaw = camera.aspect < 0.9 ? 0.79 : 0.915,
     pitch = -0.225,
     walk = 0,
-    destination = null,
+    destination: T.Vector3 | null = null,
     previous = 0,
     time = 0,
     season = 0;
-  function nearest(add, relative, writtenOnly = false) {
+  function nearest(
+    add: boolean,
+    relative?: Anchor | null,
+    writtenOnly = false,
+  ) {
     const x =
       relative?.x ?? camera.position.x + Math.sin(yaw) * camera.position.z;
     if (add) return closestFree(shore.spots(), messages, x, 1.22);
-    const d = (a) => Math.hypot(a.x - x, a.y - 1.19);
+    const d = (a: Anchor) => Math.hypot(a.x - x, a.y - 1.19);
     return ribbons(writtenOnly).sort((a, b) => d(a) - d(b))[0];
   }
-  function ribbons(writtenOnly) {
+  function ribbons(writtenOnly: boolean) {
     return shore
       .spots()
       .filter((a) => (!writtenOnly && a.tied) || messages.has(key(a)));
   }
-  let selected;
-  function stepAlongFence(direction, writtenOnly = false) {
+  let selected: Anchor | null | undefined;
+  function stepAlongFence(direction: number, writtenOnly = false) {
     const list = ribbons(writtenOnly).sort((a, b) => a.x - b.x || a.y - b.y);
     if (!list.length) {
       const text = shared.loaded.has(segmentAt(camera.position.x))
@@ -129,6 +194,7 @@ async function start() {
     if (index >= 0)
       selected = list[(index + direction + list.length) % list.length];
     else selected = nearest(false, null, writtenOnly);
+    if (!selected) return;
     camera.position.x = selected.x;
     camera.position.z = 1.25;
     focus(selected);
@@ -141,7 +207,7 @@ async function start() {
       );
   }
   $("written").onclick = () => stepAlongFence(1, true);
-  function focus(a) {
+  function focus(a: Anchor) {
     fenceView = null;
     yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
     pitch = -Math.atan2(
@@ -150,6 +216,7 @@ async function start() {
     );
   }
   const sheet = makeSheet({
+    signal,
     messages,
     nearest,
     onChange: (a) => {
@@ -166,29 +233,43 @@ async function start() {
     loaded: shared.loaded,
     notify,
   });
-  $("sheet").addEventListener("close", () => {
-    keys.clear();
-    destination = null;
-  });
+  $("sheet").addEventListener(
+    "close",
+    () => {
+      keys.clear();
+      destination = null;
+    },
+    { signal },
+  );
   const still = $("still");
   still.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const weatherMode = $("weather");
   const weatherTimes = [0, 0, 191, 276, 416, 508];
-  function ray(x, y) {
+  function ray(x: number, y: number) {
     raycast.setFromCamera(
-      { x: (2 * x) / innerWidth - 1, y: 1 - (2 * y) / innerHeight },
+      cursor.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
       camera,
     );
     return raycast.ray;
   }
   const ground = new T.Plane(new T.Vector3(0, 1, 0), 0);
-  const contacts = new Map();
-  let hold,
+  const contacts = new Map<
+    number,
+    {
+      x: number;
+      y: number;
+      moved: boolean;
+      panel: boolean;
+      tie?: Anchor | null;
+    }
+  >();
+  let hold: number,
     lastHover = 0,
     shown = false;
   // The nearest edge of the stone base is at z=3.727. All walking paths
   // already stop at z=3.5, so no separate physics body is needed.
-  let fenceView = null;
+  let fenceView: { yaw: number; pitch: number; position: T.Vector3 } | null =
+    null;
   function stopWalking() {
     clearTimeout(hold);
     contacts.clear();
@@ -238,7 +319,7 @@ async function start() {
     marker.open(faceFence);
   }
   marker.ready.then((loaded) => {
-    if (loaded) return;
+    if (loaded || signal.aborted) return;
     canvas.dataset.marker = "failed";
     if (fenceView && !sheet.active() && !marker.active()) readMarker();
   });
@@ -262,7 +343,7 @@ async function start() {
     hint.hidden = true;
     destination = null;
     if (contacts.size === 1)
-      hold = setTimeout(() => {
+      hold = window.setTimeout(() => {
         contacts.clear();
         sheet.help();
       }, 720);
@@ -311,7 +392,7 @@ async function start() {
   };
   canvas.onpointerup = (e) => {
     const p = contacts.get(e.pointerId);
-    canvas.onpointercancel(e);
+    canvas.onpointercancel?.(e);
     if (!p || p.moved || sheet.active() || marker.active()) return;
     if (p.panel) return readMarker();
     const line = ray(e.clientX, e.clientY);
@@ -339,7 +420,7 @@ async function start() {
     destination = null;
     e.preventDefault();
   };
-  addEventListener("keydown", (e) => {
+  listen("keydown", (e) => {
     if (
       sheet.active() ||
       marker.active() ||
@@ -403,12 +484,12 @@ async function start() {
       destination = null;
     }
   });
-  addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
-  addEventListener("blur", () => keys.clear());
-  let previousView,
+  listen("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  listen("blur", () => keys.clear());
+  let previousView: string | undefined,
     slow = 0,
     fast = 0;
-  function balance(dt) {
+  function balance(dt: number) {
     // Hysteresis keeps a single compilation stall or a tab switch from
     // repeatedly reallocating the drawing buffer.
     if (!compact || still.checked || !shown) return;
@@ -422,11 +503,12 @@ async function start() {
     size();
     dirty = true;
   }
-  function frame(now) {
-    const dt = Math.min(0.1, (now - previous) * 0.001);
+  function frame(now: number) {
+    if (signal.aborted) return;
+    const dt = previous ? Math.min(0.1, (now - previous) * 0.001) : 0;
     previous = now;
     if (document.hidden || (shown && (marker.active() || sheet.active()))) {
-      requestAnimationFrame(frame);
+      schedule();
       return;
     }
     balance(dt);
@@ -436,7 +518,7 @@ async function start() {
     }
     const p = camera.position;
     if (!sheet.active() && !marker.active()) {
-      const held = (k) => (keys.has(k) ? 1 : 0);
+      const held = (k: string) => (keys.has(k) ? 1 : 0);
       yaw += dt * (held("e") - held("q"));
       const forward = held("w") - held("s"),
         right = held("d") - held("a");
@@ -467,17 +549,19 @@ async function start() {
     if (shore.move(section)) dirty = true;
     shared.move(section);
     // Keep the keyboard and pointer active without redrawing still frames.
-    const view = [
-      p.x,
-      p.z,
-      pitch,
-      yaw,
-      innerWidth,
-      innerHeight,
-      weatherMode.selectedIndex,
-    ].join(",");
+    const view = still.checked
+      ? [
+          p.x,
+          p.z,
+          pitch,
+          yaw,
+          innerWidth,
+          innerHeight,
+          weatherMode.selectedIndex,
+        ].join(",")
+      : undefined;
     if (still.checked && !poseReady && !dirty && previousView === view) {
-      requestAnimationFrame(frame);
+      schedule();
       return;
     }
     if (dirty || (still.checked && (poseReady || view !== previousView)))
@@ -490,8 +574,8 @@ async function start() {
         ? weatherTimes[weatherMode.selectedIndex]
         : season,
     );
-    if (!shore.animate(p.x)) {
-      requestAnimationFrame(frame);
+    if (!shore.animate(p.x, camera)) {
+      schedule();
       return;
     }
     renderer.render(scene, camera);
@@ -500,18 +584,29 @@ async function start() {
       canvas.dataset.ready = "true";
       shown = true;
     }
-    requestAnimationFrame(frame);
+    schedule();
   }
-  setInterval(shared.poll, 10000);
-  document.addEventListener("visibilitychange", shared.poll);
-  addEventListener("online", shared.poll);
-  requestAnimationFrame(frame);
-}
-start().catch((error) => {
-  console.error(error);
-  $("loading").hidden = true;
-  notify(
-    "풍경을 열 수 없습니다. WebGL 2와 네트워크를 확인한 뒤 새로고침해 주세요.",
-    60000,
+  const poll = window.setInterval(shared.poll, 10000);
+  signal.addEventListener(
+    "abort",
+    () => {
+      clearInterval(poll);
+      clearTimeout(hold);
+      canvas.onpointerdown =
+        canvas.onpointermove =
+        canvas.onpointerup =
+        canvas.onpointercancel =
+        canvas.onpointerleave =
+          null;
+      canvas.oncontextmenu = canvas.onwheel = null;
+      $("marker-find").onclick =
+        $("marker-back").onclick =
+        $("written").onclick =
+          null;
+    },
+    { once: true },
   );
-});
+  document.addEventListener("visibilitychange", shared.poll, { signal });
+  listen("online", shared.poll);
+  schedule();
+}
