@@ -173,8 +173,24 @@ test("한 작업만 전송하고 이동 중 늦게 온 자세를 건너뛴다", 
   complete(3);
   assert.equal(cloth.advance(1.05, 0.78), false);
   assert.equal(texture.image.data[0], 3);
+  // The solver guarantees separation of consecutive samples. A layout
+  // change while the current reply is in flight may not skip that sample
+  // for the common span, even if a new row needs to wait before showing.
+  cloth.setBudget(2);
+  cloth.advance(1.095, 0.78);
+  assert.equal(jobs.length, 0);
+  cloth.advance(1.11, 0.78);
+  assert.equal(jobs.length, 1);
+  cloth.arrange([...there, ...anchors(4)], 4);
+  complete(4);
+  assert.equal(cloth.advance(1.12, 0.78), false);
+  assert.equal(texture.image.data[0], 4);
+  assert.equal(jobs[0].center, 4);
+  complete(5);
+  assert.equal(cloth.advance(1.12, 0.78), true);
+  assert.equal(texture.image.data[0], 5);
   background!.onerror();
-  assert.equal(cloth.advance(1.05, 0.78), false);
+  assert.equal(cloth.advance(1.12, 0.78), false);
   assert.ok(texture.image.data.every(Number.isFinite));
   assert.ok(texture.image.data[3] > 0.8);
 });

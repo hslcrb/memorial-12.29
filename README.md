@@ -48,12 +48,16 @@ npm run check:budget
 npm run check:motion
 npm run check:walk
 npm run check:storm
+npm run check:swept -- --all
+npm run check:trial
 npm run preview
 ```
 
 브라우저 시험에는 Chromium이 필요합니다. 설치된 경로는 환경 변수 `CHROMIUM`으로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 설치합니다. 시험은 임시 서버와 메모리 DB를 열고 종료합니다. `CAPTURE=.cache/check npm run check:browser`로 장면과 조작 화면을 남길 수 있습니다.
 
-[강풍 시험](scripts/storm.ts)은 비가 내리는 밀집 구간을 왕복하며 모바일용과 데스크톱용 모델의 연속 자세마다 서로 다른 리본 사이의 삼각형 교차를 검사합니다. [기록된 결과](docs/storm.json)의 실행 시간은 CPU 검사에 걸린 시간입니다. 실제 휴대전화의 화면 성능과 검사 시점 사이의 충돌은 별도로 확인해야 합니다.
+[시간 구간 검사](scripts/swept.ts)는 리본 576장을 채운 길을 비바람 속에서 왕복합니다. 18·24·36Hz에서 각 정점이 두 자세 사이를 직선으로 이동할 때 서로 다른 매듭과 각 매듭의 양쪽 꼬리까지 비교합니다. [기본 모형 기록](docs/swept.json)과 [저사양 기록](docs/swept-low.json)의 실행 시간은 CPU 검사에 걸린 시간입니다. 원경과 한 꼬리가 스스로 접히는 구간, 자기 매듭에 닿는 부분은 제외합니다.
+
+[휴대전화 성능 측정](https://memorial1229.kr/development/phone/)은 현재 기기의 브라우저에서 독립된 시험용 해안을 그립니다. 측정 결과는 해당 화면에 표시되고 방문자 리본을 조회하거나 쓰지 않습니다. [Android USB 검사와 소프트웨어 모사의 구분](docs/phone.md)도 읽어 보세요. 같은 시야에서 저사양 조건의 도형 수를 비교하려면 `npm run check:budget -- --low`와 `npm run check:walk -- --low`를 실행합니다.
 
 ## 원본과 배포
 

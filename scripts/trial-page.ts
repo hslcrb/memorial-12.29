@@ -1,0 +1,84 @@
+// Isolated public measurement page. Treat even a GET to the ribbon API as a failure.
+import { chromium } from "playwright";
+import { existsSync, mkdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import { preview } from "./preview.ts";
+const site = await preview();
+const browser = await chromium.launch({
+  executablePath:
+    process.env.CHROMIUM ||
+    (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  const page = await browser.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    serviceWorkers: "block",
+  });
+  page.setDefaultTimeout(120000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text().slice(0, 350));
+  });
+  await page.route("**/*", (r) => {
+    const q = r.request(),
+      u = new URL(q.url());
+    if (
+      q.method() === "GET" &&
+      u.origin === site.url &&
+      !u.pathname.startsWith("/api/")
+    )
+      return r.continue();
+    errors.push(q.method() + " " + u.pathname);
+    return r.abort();
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "hardwareConcurrency", { value: 4 });
+    Object.defineProperty(navigator, "deviceMemory", { value: 4 });
+  });
+  const output = process.env.CAPTURE;
+  if (output) mkdirSync(output, { recursive: true });
+  async function shot(name: string) {
+    if (output)
+      await page.screenshot({
+        path: output + "/" + name + ".jpg",
+        quality: 92,
+        fullPage: true,
+      });
+  }
+  try {
+    await page.goto(site.url + "/development/phone/");
+    await shot("intro");
+    await page.getByRole("button", { name: "측정 시작" }).tap();
+    await page.locator("canvas[data-ready]").waitFor();
+    assert.equal(await page.locator("#place").getAttribute("data-level"), "2");
+    await page.keyboard.press("n");
+    assert.equal(await page.locator("dialog[open]").count(), 0);
+    await page
+      .getByRole("heading", { name: "측정 결과" })
+      .waitFor({ timeout: 240000 });
+    await page.locator("summary").click();
+    const summary = await page.locator("main").innerText();
+    console.log(summary);
+    assert.match(summary, /576장/);
+    assert.match(summary, /갈 때 [1-9]\d*회 · 올 때 [1-9]\d*회/);
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+    await shot("results");
+    await page.getByRole("button", { name: "다시 측정하기" }).tap();
+    await page.getByRole("button", { name: "측정 시작" }).tap();
+    await page.getByRole("button", { name: "측정 중단" }).tap();
+    await page.getByRole("heading", { name: "측정을 멈췄습니다" }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    console.log("page errors", errors);
+  }
+} finally {
+  await browser.close();
+  await site.close();
+}
