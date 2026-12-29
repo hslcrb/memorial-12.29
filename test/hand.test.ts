@@ -1,9 +1,37 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { encodeInk, decodeInk, drawInk } from "../src/hand.js";
+import {
+  encodeInk,
+  decodeInk,
+  drawInk,
+  type InkContext,
+  type Stroke,
+} from "../src/hand.ts";
+
+function recorder(points: number[][]): InkContext {
+  const noop = () => {};
+  return {
+    save: noop,
+    restore: noop,
+    translate: noop,
+    scale: noop,
+    beginPath: noop,
+    stroke: noop,
+    fill: noop,
+    lineJoin: "round",
+    lineCap: "round",
+    strokeStyle: "#222",
+    fillStyle: "#222",
+    lineWidth: 7,
+    moveTo: (...p) => points.push(p),
+    lineTo: (...p) => points.push(p),
+    quadraticCurveTo: (...p) => points.push(p),
+    arc: (x, y, r) => points.push([x, y, r]),
+  };
+}
 
 test("18-bit coordinates, short taps and stroke boundaries round-trip", () => {
-  const paths = [
+  const paths: Stroke[] = [
     [
       [0, 0],
       [1023, 255],
@@ -18,7 +46,7 @@ test("18-bit coordinates, short taps and stroke boundaries round-trip", () => {
 });
 
 test("a long pen trace retains each stroke and its endpoints under the shared budget", () => {
-  const paths = Array.from({ length: 128 }, (_, j) =>
+  const paths: Stroke[] = Array.from({ length: 128 }, (_, j) =>
     Array.from({ length: 106 }, (_, i) => [
       i * 9,
       Math.round(125 + 120 * Math.cos(i * 0.2 + j)),
@@ -46,29 +74,20 @@ test("damaged or oversized data is not rendered", () => {
     "0" + Array(129).fill("AAA").join("."),
   ]) {
     assert.deepEqual(decodeInk(invalid), []);
-    assert.doesNotThrow(() => drawInk({}, invalid, 0, 0, 10, 10, "#000"));
+    const points: number[][] = [];
+    drawInk(recorder(points), invalid, 0, 0, 10, 10, "#000");
+    assert.deepEqual(points, []);
   }
 });
 
 test("smoothing steadies a shaky line while preserving endpoints and distinct corners", () => {
-  function trace(path, neat) {
-    const points = [];
-    const noop = () => {};
-    const ctx = {
-      save: noop,
-      restore: noop,
-      translate: noop,
-      scale: noop,
-      beginPath: noop,
-      stroke: noop,
-      moveTo: (...p) => points.push(p),
-      lineTo: (...p) => points.push(p),
-      quadraticCurveTo: (...p) => points.push(p),
-    };
+  function trace(path: Stroke, neat: boolean) {
+    const points: number[][] = [];
+    const ctx = recorder(points);
     drawInk(ctx, encodeInk([path], neat), 0, 0, 1024, 256, "#222");
     return points;
   }
-  const line = [
+  const line: Stroke = [
     [50, 30],
     [54, 51],
     [49, 100],
@@ -77,7 +96,7 @@ test("smoothing steadies a shaky line while preserving endpoints and distinct co
   ];
   assert.deepEqual(trace(line, false), line);
   assert.deepEqual(trace(line, true), [line[0], line.at(-1)]);
-  const corner = [
+  const corner: Stroke = [
     [50, 30],
     [200, 30],
     [201, 200],

@@ -72,3 +72,15 @@ export const $ = <K extends ControlId>(id: K): Control<K> => {
     throw new Error("Missing " + controls[id] + "#" + id);
   return element as Control<K>;
 };
+
+// Each visit owns its controls. Aborting the visit removes all of its native
+// handlers before the same server-rendered elements can be bound again.
+export function listeners(signal?: AbortSignal) {
+  return function on<K extends keyof HTMLElementEventMap>(
+    element: HTMLElement,
+    name: K,
+    handler: (event: HTMLElementEventMap[K]) => void,
+  ) {
+    element.addEventListener(name, handler, { signal });
+  };
+}
