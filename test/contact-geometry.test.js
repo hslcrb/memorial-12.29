@@ -18,7 +18,7 @@ const active = [-1, 0, 1].flatMap((s) => anchors(s).filter((a) => a.tied));
 // Rebuild the shader's final positions independently of the solver's
 // raster grid. Include tails that blow into the central metre from outside.
 function triangles(ties, data, solved) {
-  const result = [];
+  const bands = new Map();
   const q = new Quaternion(),
     pivot = new Vector3();
   for (const tie of ties) {
@@ -54,7 +54,7 @@ function triangles(ties, data, solved) {
       const left = Math.min(a.x, b.x, c.x),
         right = Math.max(a.x, b.x, c.x);
       if (left > 0.5 || right < -0.5) continue;
-      result.push({
+      const face = {
         a,
         b,
         c,
@@ -66,10 +66,17 @@ function triangles(ties, data, solved) {
         front: Math.max(a.z, b.z, c.z),
         knot: seam.getX(ids[k]) === 0,
         slot: tie.a.slot,
-      });
+      };
+      // Sweep x within four-centimetre bands. A face can span several
+      // bands, but a pair is tested in its lowest shared band only.
+      const first = Math.floor(face.bottom * 25);
+      for (let y = first; y <= Math.floor(face.top * 25); y++) {
+        if (!bands.has(y)) bands.set(y, []);
+        bands.get(y).push(face);
+      }
     }
   }
-  return result.sort((a, b) => a.left - b.left);
+  return bands;
 }
 
 // Proper penetrations only. A tangential touch at an endpoint is legal.
@@ -92,33 +99,41 @@ function pierces(start, end, t) {
 function crosses(a, b) {
   return pierces(a.a, a.b, b) || pierces(a.b, a.c, b) || pierces(a.c, a.a, b);
 }
-function count(faces) {
+function count(bands) {
   const tally = { tails: 0, knotTail: 0, knots: 0 };
   const examples = new Set();
-  for (let i = 0; i < faces.length; i++) {
-    const a = faces[i];
-    for (let j = i + 1; j < faces.length; j++) {
-      const b = faces[j];
-      if (b.left > a.right) break;
-      if (
-        a.slot === b.slot ||
-        a.bottom > b.top ||
-        a.top < b.bottom ||
-        a.back > b.front ||
-        a.front < b.back
-      )
-        continue;
-      if (crosses(a, b) || crosses(b, a)) {
-        const kind =
-          a.knot && b.knot ? "knots" : a.knot || b.knot ? "knotTail" : "tails";
-        tally[kind]++;
-        if (examples.size < 5)
-          examples.add(
-            [a, b]
-              .map((t) => t.slot + (t.knot ? "k" : "t"))
-              .sort()
-              .join("/"),
-          );
+  for (const [y, faces] of bands) {
+    faces.sort((a, b) => a.left - b.left);
+    for (let i = 0; i < faces.length; i++) {
+      const a = faces[i];
+      for (let j = i + 1; j < faces.length; j++) {
+        const b = faces[j];
+        if (b.left > a.right) break;
+        if (
+          a.slot === b.slot ||
+          a.bottom > b.top ||
+          a.top < b.bottom ||
+          a.back > b.front ||
+          a.front < b.back ||
+          Math.floor(Math.max(a.bottom, b.bottom) * 25) !== y
+        )
+          continue;
+        if (crosses(a, b) || crosses(b, a)) {
+          const kind =
+            a.knot && b.knot
+              ? "knots"
+              : a.knot || b.knot
+                ? "knotTail"
+                : "tails";
+          tally[kind]++;
+          if (examples.size < 5)
+            examples.add(
+              [a, b]
+                .map((t) => t.slot + (t.knot ? "k" : "t"))
+                .sort()
+                .join("/"),
+            );
+        }
       }
     }
   }
