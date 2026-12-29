@@ -68,6 +68,27 @@ export function decodeInk(ink) {
   });
 }
 
+// A slightly shaky single stroke like ㅣ can keep the writer’s own angle.
+// Reject loops and reversals, short ticks, and anything beyond a narrow band.
+function nearlyStraight(path) {
+  if (path.length < 3) return false;
+  const [x, y] = path[0],
+    [endX, endY] = path.at(-1);
+  const dx = endX - x,
+    dy = endY - y;
+  const length = Math.hypot(dx, dy);
+  if (length < 30) return false;
+  const band = length * Math.min(6, length * 0.08);
+  let reached = 0;
+  for (const [u, v] of path) {
+    const along = (u - x) * dx + (v - y) * dy;
+    const across = (u - x) * dy - (v - y) * dx;
+    if (Math.abs(across) > band || reached - along > length * 4) return false;
+    reached = Math.max(reached, along);
+  }
+  return true;
+}
+
 // Smooth a small hand tremor but keep deliberate corners in ㄱ, ㄴ and ㅁ.
 // Limit both the local average and each quadratic join by distance in ink space.
 function trace(ctx, path, neat) {
@@ -80,6 +101,8 @@ function trace(ctx, path, neat) {
   ctx.moveTo(...path[0]);
   if (!neat) {
     for (let i = 1; i < path.length; i++) ctx.lineTo(...path[i]);
+  } else if (nearlyStraight(path)) {
+    ctx.lineTo(...path.at(-1));
   } else {
     for (let i = 1; i < path.length - 1; i++) {
       const [a, b] = path[i - 1],

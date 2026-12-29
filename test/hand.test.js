@@ -49,3 +49,41 @@ test("damaged or oversized data is not rendered", () => {
     assert.doesNotThrow(() => drawInk({}, invalid, 0, 0, 10, 10, "#000"));
   }
 });
+
+test("smoothing steadies a shaky line while preserving endpoints and distinct corners", () => {
+  function trace(path, neat) {
+    const points = [];
+    const noop = () => {};
+    const ctx = {
+      save: noop,
+      restore: noop,
+      translate: noop,
+      scale: noop,
+      beginPath: noop,
+      stroke: noop,
+      moveTo: (...p) => points.push(p),
+      lineTo: (...p) => points.push(p),
+      quadraticCurveTo: (...p) => points.push(p),
+    };
+    drawInk(ctx, encodeInk([path], neat), 0, 0, 1024, 256, "#222");
+    return points;
+  }
+  const line = [
+    [50, 30],
+    [54, 51],
+    [49, 100],
+    [53, 140],
+    [52, 194],
+  ];
+  assert.deepEqual(trace(line, false), line);
+  assert.deepEqual(trace(line, true), [line[0], line.at(-1)]);
+  const corner = [
+    [50, 30],
+    [200, 30],
+    [201, 200],
+  ];
+  const result = trace(corner, true);
+  assert.deepEqual(result[0], corner[0]);
+  assert.deepEqual(result.at(-1), corner.at(-1));
+  assert.ok(result.some((p) => p.length === 4 && p[0] > 190 && p[1] < 40));
+});

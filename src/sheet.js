@@ -86,9 +86,10 @@ export function makeSheet({
       const canvas = $("written-ink"),
         ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const rgb = [1, 3, 5].map(
-        (i) => (parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2,
-      );
+      const rgb = [1, 3, 5].map((i) => {
+        const v = parseInt(color.slice(i, i + 2), 16) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
       const dark = rgb[0] * 0.21 + rgb[1] * 0.72 + rgb[2] * 0.07 > 0.21;
       drawInk(
         ctx,
