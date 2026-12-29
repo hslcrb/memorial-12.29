@@ -12,7 +12,14 @@ import {
   key,
   SKY,
 } from "./slots.ts";
-import { cutPattern, makeTie, folded, styleOf, ROWS } from "./cloth.ts";
+import {
+  cutPattern,
+  makeTie,
+  folded,
+  styleOf,
+  ROWS,
+  poseColumns,
+} from "./cloth.ts";
 
 import { weaveMap } from "./weave.ts";
 import { makeAtlas, inkPageSize } from "./inscription.ts";
@@ -197,6 +204,7 @@ export function makeShore(
   const dummy = new T.Object3D();
   interface Strand {
     tie: Tie;
+    motion?: Anchor;
     label: string;
     color: T.Color;
     entry?: Ribbon;
@@ -223,7 +231,7 @@ export function makeShore(
   const pool: Bundle[][] = [];
   let center = NaN;
   const list: Anchor[] = [],
-    active: Tie[] = [];
+    active: Strand[] = [];
   const frustum = new T.Frustum(),
     matrix = new T.Matrix4();
   const bounds = new T.Box3();
@@ -238,9 +246,9 @@ export function makeShore(
     return radius;
   });
   const supports = Array.from({ length: CAPACITY * 3 }, () => new T.Box3());
-  function measure(tie: Tie) {
+  function measure({ tie, tile }: Strand) {
     const { root, row, a } = tie;
-    const start = row * ROWS * 8;
+    const start = tile * ROWS * 8;
     let xl = 0,
       yl = 0,
       zl = 0,
@@ -265,13 +273,13 @@ export function makeShore(
   }
 
   function upload(span: Span, clip: boolean, moved: boolean, sun: number) {
-    if (!clip && !span.dirty) return;
+    if (!compact && !span.dirty) return;
     const { bundles, strands } = span;
     let dirty = span.dirty ? 0xffff : 0;
     for (const strand of strands) {
       const { tie } = strand;
       const occupied = visible.has(tie.a);
-      if (clip && occupied && (span.dirty || moved)) measure(tie);
+      if (clip && occupied && (span.dirty || moved)) measure(strand);
       const box = supports[tie.row];
       const pass = !occupied
         ? 0
@@ -280,6 +288,8 @@ export function makeShore(
           : span.cast && inView(frustum, box, true, sun)
             ? 2
             : 0;
+      if (compact && pass)
+        physics.needed[Math.floor(strand.tile / poseColumns)] = 1;
       if (pass !== strand.pass) dirty |= 1 << strand.cut;
       strand.pass = pass;
     }
@@ -399,6 +409,7 @@ export function makeShore(
       if (compact && camera) dressBank.trim(group, frustum, sun);
       if (span.near) upload(span, compact && !!camera, moved, sun);
     }
+    physics.publish();
     return true;
   }
 
@@ -406,14 +417,21 @@ export function makeShore(
     atlas.retain(messages);
     if (!Number.isFinite(center)) return;
     layout = [];
+    const motion: Anchor[] = [];
     for (const [id, span] of tiles)
       if (Math.abs(id - center) <= 1)
-        for (const {
-          tie: { a },
-          label,
-        } of span.strands)
-          if (a.tied || messages.has(label)) layout.push(a);
-    physics.arrange(layout, center);
+        for (const strand of span.strands) {
+          const a = strand.tie.a;
+          if (!a.tied && !messages.has(strand.label)) continue;
+          layout.push(a);
+          // The solver's slot is exclusively a row within a 6 m span.
+          // Keep the original address for storage, picking and messages.
+          if (compact)
+            motion.push(
+              (strand.motion ??= { ...a, slot: strand.tile % CAPACITY }),
+            );
+        }
+    physics.arrange(compact ? motion : layout, center);
     populate();
   }
 
@@ -463,7 +481,7 @@ export function makeShore(
           changed = true;
         }
         if (!near || !visible.has(a)) continue;
-        active.push(tie);
+        active.push(strand);
       }
       if (!near && changed) distantStrands(span);
       span.near = near;
@@ -515,7 +533,7 @@ export function makeShore(
           tile: 0,
           color: tint(a, false),
         }));
-        // Storage addresses and pose rows remain fixed. Only the private
+        // Storage addresses remain fixed. Only the private
         // texture coordinate follows the spatial order of this span.
         const ordered = strands.slice().sort((x, y) => x.tie.a.x - y.tie.a.x);
         const first = Math.floor(strands[0].tie.row / CAPACITY) * CAPACITY;
@@ -597,7 +615,7 @@ export function makeShore(
       nearest: Anchor | undefined,
       padding = Infinity;
     if (!onlyNew)
-      for (const tie of active) {
+      for (const { tie, tile } of active) {
         const {
           a,
           pattern: { geometry },
@@ -611,7 +629,7 @@ export function makeShore(
           origin.distanceTo(ray.origin) > 8
         )
           continue;
-        const start = row * ROWS * 8;
+        const start = (compact ? tile : row) * ROWS * 8;
         let test = false;
         for (let j = 0; j < ROWS; j++) {
           const index = start + j * 8;

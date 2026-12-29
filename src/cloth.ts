@@ -7,6 +7,8 @@ import { CAPACITY } from "./slots.ts";
 // Keep the bent cross-sections, split off only their centre paths for motion.
 export const ROWS = 1 + 25 + 19;
 const WIDTH = ROWS * 2;
+// 1,440 texels per row, within even WebGL 2's 2,048 minimum.
+export const poseColumns = 16;
 const clamp = T.MathUtils.clamp;
 const { sin, cos } = Math;
 export const styleOf = (a: Anchor) => Math.floor(a.seed * 16);
@@ -200,12 +202,12 @@ export function bend(
 
 export type PoseBuffer = Float32Array<ArrayBuffer>;
 export type PoseTexture = T.DataTexture & { image: { data: PoseBuffer } };
-export function loom() {
+export function loom(columns = 1) {
   const data = new Float32Array(WIDTH * 4 * 3 * CAPACITY);
   const texture = new T.DataTexture(
     data,
-    WIDTH,
-    CAPACITY * 3,
+    WIDTH * columns,
+    (CAPACITY * 3) / columns,
     T.RGBAFormat,
     T.FloatType,
   );
@@ -221,7 +223,7 @@ export interface Presentation {
 // The linear path certified by the independent swept-face tests is the
 // line between the final *vertices*. Mixing rotations would take an arc.
 const transform = `
-attribute float seam,cutWidth;
+attribute float seam,cutWidth,inkTile;
 attribute vec4 peg;
 uniform highp sampler2D spines,priorSpines;
 uniform float poseMix;
@@ -229,7 +231,12 @@ vec3 turn(vec4 q,vec3 v){
   return v+2.*cross(q.xyz, cross(q.xyz,v)+q.w*v);
 }
 vec4 sampleRow(highp sampler2D pose,int n){
-  return texelFetch(pose,ivec2(2*int(seam)+n,int(peg.w)),0);
+  #ifdef PAGE_POSES
+    int tile=int(inkTile);
+    return texelFetch(pose,ivec2(2*int(seam)+n+${WIDTH}*(tile%${poseColumns}),tile/${poseColumns}),0);
+  #else
+    return texelFetch(pose,ivec2(2*int(seam)+n,int(peg.w)),0);
+  #endif
 }
 vec3 clothVertex(vec4 pivot,vec4 rotation){
   vec3 section=turn(rotation,position*abs(cutWidth));
@@ -258,7 +265,8 @@ export function folded<M extends T.Material>(
   },
   atlas?: { texture: T.IUniform<T.DataArrayTexture>; fibres: T.DataTexture },
 ) {
-  material.customProgramCacheKey = () => "cloth-frame-v5";
+  const pages = poses.current.value.image.width > WIDTH;
+  material.customProgramCacheKey = () => "cloth-frame-v6-" + Number(pages);
   material.onBeforeCompile = (shader) => {
     if (atlas) {
       shader.uniforms.writing = atlas.texture;
@@ -271,6 +279,7 @@ export function folded<M extends T.Material>(
     shader.uniforms.snow = u.snow;
     shader.uniforms.night = u.night ?? { value: 0 };
     shader.vertexShader =
+      (pages ? "#define PAGE_POSES\n" : "") +
       transform +
       shader.vertexShader
         .replace(
@@ -298,7 +307,7 @@ export function folded<M extends T.Material>(
         );
     if (!atlas) return;
     shader.vertexShader =
-      "attribute float inkTile; varying vec2 threadUv; varying vec2 weave; flat varying float writtenRow;\n" +
+      "varying vec2 threadUv; varying vec2 weave; flat varying float writtenRow;\n" +
       shader.vertexShader.replace(
         "#include <uv_vertex>",
         `#include <uv_vertex>
