@@ -1,5 +1,6 @@
 import { anchors, CAPACITY, key, SKY } from "./slots.ts";
 import type { Ribbon } from "./shared.ts";
+import { encodeInk, type Stroke } from "./hand.ts";
 
 export const trialModes = [6, 7, 5] as const;
 export type TrialMode = (typeof trialModes)[number];
@@ -38,6 +39,95 @@ export type TrialObserver = {
   fail: (message: string) => void;
 };
 
+// Original test samples. Never use a visitor inscription or handwriting
+// for a replay. Vary stroke shape, placement and phrase length across pegs.
+function inscriptions() {
+  const lines = [
+    "기억하겠습니다",
+    "함께할게요",
+    "고요한 안식을 빕니다",
+    "마음을 모아 오래도록 기억합니다",
+    "다시 이 길을 걸으며 마음을 보탭니다",
+    "우리의 마음은 여기에",
+    "잊지 않겠습니다",
+    "잊지 않고 함께 걷겠습니다",
+    "기억과 연대",
+    "늘 기억할게요",
+    "한 사람 한 사람의 삶을 기억하겠습니다",
+    "이 바다 앞에 다시 서서 함께 걸어갈 것을 다짐합니다",
+    "함께 기억합니다",
+  ];
+  // 기억 and a small hand-drawn ribbon, in the normal 1024 × 256 pen space.
+  const strokes: Stroke[] = [
+    [
+      [190, 51],
+      [281, 49],
+      [279, 77],
+      [255, 133],
+      [227, 166],
+      [189, 192],
+    ],
+    [
+      [358, 32],
+      [361, 117],
+      [359, 219],
+    ],
+    [
+      [487, 53],
+      [465, 46],
+      [438, 59],
+      [429, 87],
+      [443, 113],
+      [468, 119],
+      [496, 109],
+      [506, 81],
+      [494, 56],
+      [482, 51],
+    ],
+    [
+      [527, 88],
+      [578, 86],
+    ],
+    [
+      [578, 25],
+      [580, 129],
+    ],
+    [
+      [447, 151],
+      [579, 151],
+      [579, 218],
+    ],
+    [
+      [707, 215],
+      [749, 162],
+      [785, 108],
+      [805, 72],
+      [798, 51],
+      [781, 41],
+      [752, 39],
+      [729, 53],
+      [728, 77],
+      [755, 126],
+      [798, 180],
+      [822, 210],
+    ],
+  ];
+  const samples = Array.from({ length: 19 }, (_, n) =>
+    encodeInk(
+      strokes.map((stroke, i) =>
+        stroke.map(([x, y], j) => [
+          Math.round(
+            480 + (x - 480) * (0.83 + 0.02 * n) + Math.sin(n + i + j) * 3,
+          ),
+          Math.round(y + Math.sin(x / 180 + n) * 9 + Math.cos(n + j) * 3),
+        ]),
+      ),
+      n % 3 !== 0,
+    ),
+  );
+  return { lines, samples };
+}
+
 // Same positions for the on-device route and the USB Chrome replay. The
 // nearest three sections always contain all 576 pegs, including new ties.
 export function trialFixture() {
@@ -47,6 +137,7 @@ export function trialFixture() {
   let count = 0,
     center = 0;
   const messages = new Map<string, Ribbon>();
+  const { lines, samples } = inscriptions();
   for (let i = 0, j = 0; i < line.length; i++) {
     const spot = line[i];
     while (j < line.length && line[j].x - spot.x <= 1) j++;
@@ -59,8 +150,9 @@ export function trialFixture() {
       segment,
       slot,
       color: SKY,
-      message: "기억",
-      ...(slot % 2 ? { ink: "1AFF___.AAABBB" } : {}),
+      ...(slot % 2
+        ? { message: "손글씨", ink: samples[i % samples.length] }
+        : { message: lines[i % lines.length] }),
     });
   }
   return { center, count, messages };

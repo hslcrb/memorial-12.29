@@ -22,6 +22,15 @@ test("세 날씨가 모두 완성된 후 같은 매듭 576장 사이를 왕복�
     fail: assert.fail,
   });
   assert.equal(trial.messages.size, 21 * 192);
+  const fixture = [...trial.messages.values()];
+  assert.equal(
+    new Set(fixture.filter((r) => r.ink).map((r) => r.ink)).size,
+    19,
+  );
+  assert.equal(
+    new Set(fixture.filter((r) => !r.ink).map((r) => r.message)).size,
+    13,
+  );
   const start = trial.x;
   let now = 0,
     time = 0;
