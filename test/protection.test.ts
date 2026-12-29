@@ -209,6 +209,19 @@ test("the second role can only approve a distinct current proposal, never an ord
       .status,
     409,
   );
+  env.ADMIN_TOKEN = "rotated-" + keys.ADMIN_TOKEN;
+  assert.equal(
+    (await admin("approve", { ...report, ...pending }, second)).status,
+    409,
+  );
+  env.ADMIN_TOKEN = keys.ADMIN_TOKEN;
+  env.APPROVER_TOKEN = "rotated-" + second;
+  assert.equal(
+    (await admin("approve", { ...report, ...pending }, env.APPROVER_TOKEN))
+      .status,
+    409,
+  );
+  env.APPROVER_TOKEN = second;
   await admin("show", report);
   await admin("hide", report);
   assert.equal(

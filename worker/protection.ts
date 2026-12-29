@@ -330,7 +330,12 @@ async function moderate(request: Request, env: ApiBindings) {
   const tag = validNonce(env.REPORT_KEY)
     ? await caseTag(env.REPORT_KEY, segment, slot)
     : undefined;
-  const actor = await digest(token);
+  // Changing either credential retires outstanding proposals, even if
+  // the previous reviewer still has a copy of a proposal number.
+  const roles =
+    action === "propose" || action === "approve"
+      ? await digest(JSON.stringify([env.ADMIN_TOKEN, env.APPROVER_TOKEN]))
+      : "";
   await env.scheduleCleanup?.();
   return db.atomic(() => {
     const old = hiddenState(db, segment, slot);
@@ -349,7 +354,7 @@ async function moderate(request: Request, env: ApiBindings) {
         segment,
         slot,
         proposal,
-        actor,
+        roles,
         reason,
         Date.now(),
       );
@@ -366,7 +371,7 @@ async function moderate(request: Request, env: ApiBindings) {
         reason,
         Date.now() - day,
       )[0];
-      if (!pending || pending.initiator === actor) return conflict();
+      if (!pending || pending.initiator !== roles) return conflict();
       protect(db, segment, slot, "erased");
     } else if (action === "hide") protect(db, segment, slot, "hidden");
     else if (old === "hidden")
