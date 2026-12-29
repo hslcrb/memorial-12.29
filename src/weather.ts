@@ -61,20 +61,26 @@ vec3 atmosphere(vec3 ray,bool detail) {
   float alt=asin(clamp(ray.y,-1.,1.));
   vec2 st=vec2(.602+az/(2.*PI),.5+(alt-.065)/PI);
   // Fade the mirrored underside of the panorama into coastal haze.
-  vec3 c=plate(evening,vec2(st.x,st.y+.013*(1.-smoothstep(.0,.079,alt))),detail);
-  float glow=pow(max(0.,cos(az)),12.)*exp(-abs(alt-.095)*4.);
-  c=mix(c*c*1.03,c,vec3(.76,.75,.9));
-  c*=mix(vec3(1.02,1.,1.02),vec3(1.29,.95,.79),glow+.45*exp(-abs(alt)*5.));
-  c+=glow*vec3(.12,.064,.031);
-  c=mix(c,c*vec3(.72,.77,1.01)+vec3(.216,.102,.078)*exp(-abs(alt-.1)*3.),dawn);
-  c=mix(c,vec3(.96,.79,.70)+vec3(.14,.033,-.025)*glow,
-        .25*(1.-smoothstep(.0,.083,alt)));
-  st.y+=.016;
-  if (clearDay>.001) {
-    vec3 sky=plate(blue,st,detail)*vec3(.76,.956,1.16);
-    sky=mix(sky,vec3(.87,.94,.98),.56*exp(-abs(alt)*15.));
-    c=mix(c,sky,clearDay);
+  // A solid storm completely occludes the evening and blue plates.
+  // The transition remains continuous; only skip zero-weight lobes.
+  float glow=0.;
+  if(detail || rain+snow<1.) glow=pow(max(0.,cos(az)),12.)*exp(-abs(alt-.095)*4.);
+  vec3 c=vec3(0.);
+  if(rain+snow<1.){
+    c=plate(evening,vec2(st.x,st.y+.013*(1.-smoothstep(.0,.079,alt))),detail);
+    c=mix(c*c*1.03,c,vec3(.76,.75,.9));
+    c*=mix(vec3(1.02,1.,1.02),vec3(1.29,.95,.79),glow+.45*exp(-abs(alt)*5.));
+    c+=glow*vec3(.12,.064,.031);
+    c=mix(c,c*vec3(.72,.77,1.01)+vec3(.216,.102,.078)*exp(-abs(alt-.1)*3.),dawn);
+    c=mix(c,vec3(.96,.79,.70)+vec3(.14,.033,-.025)*glow,
+          .25*(1.-smoothstep(.0,.083,alt)));
+    if (clearDay>.001) {
+      vec3 sky=plate(blue,st+vec2(0.,.016),detail)*vec3(.76,.956,1.16);
+      sky=mix(sky,vec3(.87,.94,.98),.56*exp(-abs(alt)*15.));
+      c=mix(c,sky,clearDay);
+    }
   }
+  st.y+=.016;
   if (rain+snow>.001){
     vec3 grey=plate(cloud,st,detail);
     vec3 storm=grey*vec3(.89,.98,1.06)+snow*.18-rain*.18;
@@ -166,12 +172,15 @@ void main(){
   // Blue troughs occlude the reflected sky near the grazing angle.
   float visibility=smoothstep(-.25,.19,r.y);
   vec3 color=mix(body,spec,fresnel*mix(.41,1.,visibility));
-  vec3 light=normalize(vec3(sin(sun),.10,-cos(sun)));
-  float shine=max(0.,dot(r,light));
-  float path=pow(max(0.,dot(normalize(vec3(ray.x,0.,ray.z)),light)),22.);
-  float glow=.12*path+.40*pow(shine,80.)+3.4*pow(shine,1440.);
-  color+=vec3(1.,.72,.37)*glow*(1.-rain-snow-clearDay)*visibility*transmission;
-  color+=vec3(.83,.92,1.)*clearDay*transmission*1.1*pow(max(0.,dot(r,normalize(vec3(.42,.74,-.63)))),960.);
+  float path=0.;
+  if(rain+snow<1.){
+    vec3 light=normalize(vec3(sin(sun),.10,-cos(sun)));
+    float shine=max(0.,dot(r,light));
+    path=pow(max(0.,dot(normalize(vec3(ray.x,0.,ray.z)),light)),22.);
+    float glow=.12*path+.40*pow(shine,80.)+3.4*pow(shine,1440.);
+    color+=vec3(1.,.72,.37)*glow*(1.-rain-snow-clearDay)*visibility*transmission;
+    color+=vec3(.83,.92,1.)*clearDay*transmission*1.1*pow(max(0.,dot(r,normalize(vec3(.42,.74,-.63)))),960.);
+  }
   // Whitecaps break only at steep, high crests. Leave a translucent,
   // ragged fringe around each crest, and a wash of bubbles at the rocks.
   float turbulent=.49*a.z+.28*b.z+.21*c.z+.12*f.z;
@@ -252,43 +261,64 @@ export function makeNoise() {
   return texture;
 }
 function precipitation(scene: T.Scene, u: WeatherUniforms) {
-  const g = new T.BufferGeometry(),
-    locations = [];
-  for (let i = 0; i < 7200; i++)
-    locations.push(Math.random(), Math.random(), Math.random());
-  g.setAttribute("position", new T.Float32BufferAttribute(locations, 3));
-  const drops = new T.Points(
+  // A full-rain streak used to shade a square point sprite whose visible
+  // width was only 1/11 of that square. Draw the same footprint directly
+  // in clip space instead. The area expands back to a square for snow.
+  const g = new T.InstancedBufferGeometry();
+  g.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0],
+      3,
+    ),
+  );
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const locations = Float32Array.from({ length: 7200 * 3 }, () =>
+    Math.random(),
+  );
+  g.setAttribute("seed", new T.InstancedBufferAttribute(locations, 3));
+  const viewport = new T.Vector2();
+  const drops = new T.Mesh(
     g,
     new T.ShaderMaterial({
-      uniforms: u,
+      uniforms: { ...u, viewport: { value: viewport } },
       transparent: true,
       depthWrite: false,
       vertexShader: `
+      attribute vec3 seed;
       uniform float clockTime,snow,rain,fallDistance;
+      uniform vec2 viewport;
       varying float opacity;
+      varying vec2 disc;
       void main(){
         float t=clockTime;
-        float size=.57+.65*fract(position.x*87.57);
-        float gust=.034*sin(1.42*t+position.y*6.);
-        vec3 fall=vec3(.13*t+gust+snow*.046*sin(t+position.z*61.),
+        float size=.57+.65*fract(seed.x*87.57);
+        float gust=.034*sin(1.42*t+seed.y*6.);
+        vec3 fall=vec3(.13*t+gust+snow*.046*sin(t+seed.z*61.),
                        -fallDistance*size,.033*t);
         vec3 r=vec3(19.,10.,19.);
-        vec3 p=(fract(position+fall-cameraPosition/r)-.5)*r;
-        opacity=(1.-smoothstep(5.,9.,length(p)))*(.78*snow+.42*rain)*size;
+        vec3 p=(fract(seed+fall-cameraPosition/r)-.5)*r;
+        float d=length(p);
+        opacity=(1.-smoothstep(5.,9.,d))*(.78*snow+.42*rain)*size;
+        disc=position.xy;
+        if(d>=9.){gl_Position=vec4(2.,2.,2.,1.);return;}
         gl_Position=projectionMatrix*viewMatrix*vec4(p+cameraPosition,1.);
-        gl_PointSize=(snow*4.6+rain*25.)*size*clamp(5./length(p),.55,2.);
+        float pixels=(snow*4.6+rain*25.)*size*clamp(5./max(.01,d),.55,2.);
+        vec2 offset=vec2(disc.x/(1.+rain*10.)-.24*rain*disc.y,disc.y);
+        gl_Position.xy+=offset*(2.*pixels*gl_Position.w)/viewport;
       }`,
       fragmentShader: `
-      uniform float rain;
       varying float opacity;
+      varying vec2 disc;
       void main(){
-        vec2 p=gl_PointCoord-.5;
-        p.x=(p.x-rain*.24*p.y)*(1.+rain*10.);
-        gl_FragColor=vec4(.86,.92,1.,opacity*(1.-smoothstep(.14,.51,length(p))));
+        gl_FragColor=vec4(.86,.92,1.,opacity*(1.-smoothstep(.14,.51,length(disc))));
       }`,
     }),
   );
   drops.frustumCulled = false;
+  drops.onBeforeRender = (renderer) => {
+    renderer.getDrawingBufferSize(viewport);
+  };
   scene.add(drops);
   return drops;
 }
@@ -425,7 +455,7 @@ export async function makeWeather(
     sun.shadow.mapSize.set(size, size);
     // Three keeps an existing target when only mapSize changes.
     sun.shadow.map?.setSize(size, size);
-    drops.geometry.setDrawRange(0, [7200, 4800, 3300][level]);
+    drops.geometry.instanceCount = [7200, 4800, 3300][level];
     invalidate();
   }
   setBudget(compact ? 1 : 0);
