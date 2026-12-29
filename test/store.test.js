@@ -13,6 +13,7 @@ function setup(t) {
   sqlite.exec(readFileSync(new URL('../migrations/0001_ribbons.sql', import.meta.url), 'utf8'));
 
   sqlite.exec(readFileSync(new URL('../migrations/0002_extra.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0003_handwriting.sql', import.meta.url), 'utf8'));
   // Exercise the migration and the Worker's actual SQL behind the D1 methods it uses.
   const DB = {
     prepare(sql) {
@@ -235,4 +236,30 @@ test('96번 이후에도 원래 리본과 같은 글 보존 규칙을 적용하�
   assert.throws(() => sqlite.exec("INSERT INTO extra VALUES (-2, 95, '#83cdf2', '중복')"), /CHECK/);
   assert.throws(() => sqlite.exec("INSERT INTO extra VALUES (-2, 97, '#ffffff', '색')"), /CHECK/);
   assert.deepEqual((await (await request('?from=-2&to=0')).json()).ribbons, [ribbon, first, last]);
+});
+
+test('손글씨와 타이핑은 원래 매듭과 추가 영역에서 한 자리를 공유한다', async t => {
+  const {post,request,sqlite}=setup(t);
+  for (const slot of [0,32,96,191]){
+    const pen={segment:-2,slot,color:'#83cdf2',ink:'1AFF___._-A'};
+    assert.equal((await post(pen)).status,201);
+    assert.equal((await post({...ribbon,slot})).status,409);
+    assert.equal((await post({...pen,ink:'0ABC'})).status,409);
+    assert.equal((await post({...ribbon,slot,segment:3})).status,201);
+    assert.equal((await post({...pen,segment:3})).status,409);
+  }
+  assert.throws(()=>sqlite.exec("DELETE FROM handwriting"),/append-only/);
+  assert.throws(()=>sqlite.exec("UPDATE handwriting SET ink='0AAA'"),/append-only/);
+  assert.throws(()=>sqlite.exec("DELETE FROM ribbons"),/append-only/);
+  const list=await (await request('?from=-2&to=-2')).json();
+  assert.deepEqual(list.ribbons.map(r=>r.slot),[0,32,96,191]);
+  for(const r of list.ribbons)assert.equal(r.ink,'1AFF___._-A');
+});
+test('좌표가 아닌 이미지나 코드, 빈 획, 무제한 점과 혼합 본문은 거부한다',async t=>{
+  const {post}=setup(t);
+  const pen={segment:0,slot:17,color:'#83cdf2'};
+  for(const ink of [null,[],123,'0','2ABC','0a','0a.a','1abc..def','1abc.','1abc*de','0<svg>','0'+ 'abc'.repeat(1501),'1'+Array(129).fill('xyz').join('.')])
+    assert.equal((await post({...pen,ink})).status,400);
+  assert.equal((await post({...pen,ink:'1ABC',message:'글'})).status,400);
+  assert.equal((await post({...pen,ink:'0'+ 'abc'.repeat(1500)})).status,201);
 });
