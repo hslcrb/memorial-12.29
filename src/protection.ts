@@ -1,5 +1,6 @@
 import { $, listeners } from "./dom.ts";
 import type { Address } from "./slots.ts";
+export { contactWarning } from "./contact-warning.ts";
 
 export const reasons = {
   privacy: "개인정보·서명 노출",
@@ -17,16 +18,6 @@ const states = {
   erased: "파기 처리",
   appealed: "이의 신청 접수 · 재검토 대기",
 };
-// Never send the text to a classifier or inspect the pixels of handwriting.
-export function contactWarning(text: string) {
-  const plain = text.normalize("NFKC").replace(/[\u200b-\u200f\ufeff]/g, "");
-  return (
-    /[\p{L}\d._%+-]+\s*@\s*[\p{L}\d.-]+\.[\p{L}]{2,}/u.test(plain) ||
-    /(?:^|\D)(?:(?:\+?82[\s().-]*)?0?(?:1[016789]|2|[3-6]\d|70)[\s().-]*\d{3,4}[\s.-]*\d{4}|\d{6}[- ]?[1-8]\d{6})(?!\d)/u.test(
-      plain,
-    )
-  );
-}
 
 export function protection(signal?: AbortSignal) {
   const on = listeners(signal);

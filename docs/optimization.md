@@ -124,3 +124,19 @@ node scripts/raster-diff.ts .cache/previous-frames .cache/current-frames
 3. 출력한 계수 아홉 줄을 [흙과 식물의 셰이더](../src/marsh.ts)와 대조한다. 마지막 줄은 부호를 살펴본다. 64 × 64개 방향에서 잰 선형 색상 성분의 최대 오차가 0.007을 넘으면 생성 도구가 멈춘다. 이 검사는 가장 흐린 단계에서만 하는 검사다.
 4. 새 재질이 이전보다 매끈하면 가장 날카로운 반사 단계가 필요해질 수 있다. r188 기준으로 `5r(2−r)`의 최솟값이 1 이상인지, 변경한 Three가 여전히 같은 방식으로 단계를 고르는지 확인한다. 현재는 거칠기 채널 최솟값 199/255와 비에 따른 보정 0.27이 하한 계산의 근거다. 새 재질이 이 범위를 벗어나면 사용 단계도 다시 정한다.
 5. `npm run build`를 다시 실행하고 위의 비교에서 하늘, 리본과 합성 화면을 모두 확인한다. 파일을 전송하지 못한 경우와 중간에 끊긴 경우는 `node --import tsx --test test/shore-light.test.ts`로 검사한다.
+
+## v1.9.1의 매듭과 화면 비교
+
+Node 24에서 `npm run check:knots`를 실행한다. [측정 코드](../scripts/knot-bench.ts)는 준비가 끝난 도형에서 예전 방식으로도 매듭 배열을 만들고, 두 계산기에 같은 위치와 바람을 입력해 자세 열두 개와 통계를 대조한다. 어느 한쪽이라도 다르면 측정을 중단한다. 출력의 앞쪽은 종전 배열, 뒤쪽은 짧아진 배열이다. `wall`은 경과 시간, `thread`는 현재 스레드가 사용한 CPU 시간이다. 단위는 ms이고 한 표본은 구간을 네 번 바꾼 값의 평균이다. [측정과 한계](development.md#철망-한-구간을-넘어갈-때)를 함께 읽는다.
+
+그림만 빠르게 대조할 때는 아래 명령으로 이전 버전의 장면 코드와 현재 장면을 같은 조건에서 실행한다. GLB·질감·조명·측정 도구가 같은 v1.9.0과 v1.9.1에서 쓴 방법이다. `RUNS=0`은 반복 시간 측정을 건너뛴다. [저장한 비교값](knot-pixels-1.9.1.json)은 파일별로 RGB 하나라도 다른 픽셀 수, 가장 큰 색 성분 차이, 전체 RGB 성분의 평균 절대 차이를 담고 있다.
+
+```sh
+mkdir -p .cache/base190/scripts
+git archive v1.9.0 src | tar -xC .cache/base190
+cp scripts/raster-scene.ts .cache/base190/scripts/
+export MODES=6,7,5,1 LAYERS=1 RUNS=0
+RASTER_ENTRY=.cache/base190/scripts/raster-scene.ts CAPTURE=.cache/img190 npm run check:raster
+CAPTURE=.cache/img191 npm run check:raster
+node scripts/raster-diff.ts .cache/img190 .cache/img191
+```

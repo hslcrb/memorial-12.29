@@ -39,10 +39,14 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     messages = trial?.messages ?? new Map<string, Ribbon>();
   const clamp = T.MathUtils.clamp;
   let timeout: number;
-  function notify(text: string, ms = 3200) {
+  // Walking clears the selection before the live region's timeout expires.
+  // Track the source independently so a privacy decision clears both views.
+  let announced: string | undefined;
+  function notify(text: string, ms = 3200, source?: string) {
     clearTimeout(timeout);
+    announced = source;
     $("status").textContent = text;
-    timeout = window.setTimeout(() => ($("status").textContent = ""), ms);
+    if (text) timeout = window.setTimeout(() => notify(""), ms);
   }
 
   const scene = new T.Scene();
@@ -120,6 +124,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       });
       initialShore?.dispose();
       renderer.dispose();
+      canvas.style.removeProperty("visibility");
       delete canvas.dataset.ready;
       delete canvas.dataset.marker;
     },
@@ -154,6 +159,25 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
             );
         },
       });
+  // Clear stale WebGL output as well as the open reading sheet on a
+  // background transition. A hidden document may not get another RAF.
+  let awaitingFrame = false;
+  if (!trial) {
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) {
+          if (announced) notify("");
+          canvas.style.visibility = "hidden";
+          awaitingFrame = true;
+        }
+        dirty = true;
+        shared.resume();
+      },
+      { signal },
+    );
+    listen("online", shared.resume);
+  }
   shared.move(segmentAt(camera.position.x));
   const [coast, air] = await Promise.all(["coast", "air"].map(model));
   const pen = new FontFace("Pen", "url(/pen.woff2)");
@@ -238,11 +262,18 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     camera.position.z = 1.25;
     focus(selected);
     if (writtenOnly) sheet.open(selected);
-    else
-      notify(
-        messages.get(key(selected))?.message ||
-          "빈 하늘색 리본 · Enter로 글 남기기",
-      );
+    else {
+      const id = key(selected);
+      const entry = messages.get(id);
+      if (entry?.hidden) notify("이 리본은 비공개입니다.");
+      else if (entry)
+        notify(
+          entry.ink ? "손글씨 리본 · Enter로 읽기" : entry.message,
+          3200,
+          id,
+        );
+      else notify("빈 하늘색 리본 · Enter로 글 남기기");
+    }
   }
   $("written").onclick = () => stepAlongFence(1, true);
   function focus(a: Anchor) {
@@ -278,8 +309,8 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
   updateReading = () => {
     sheet.refresh();
     if (
-      selected &&
-      (!messages.has(key(selected)) || messages.get(key(selected))?.hidden)
+      announced &&
+      (!messages.has(announced) || messages.get(announced)?.hidden)
     )
       notify("");
   };
@@ -623,6 +654,10 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       return;
     }
     renderer.render(scene, camera);
+    if (awaitingFrame) {
+      canvas.style.removeProperty("visibility");
+      awaitingFrame = false;
+    }
     trial?.rendered(
       now,
       weather.u.wind.value,
@@ -660,7 +695,5 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
     },
     { once: true },
   );
-  document.addEventListener("visibilitychange", shared.resume, { signal });
-  listen("online", shared.resume);
   schedule();
 }

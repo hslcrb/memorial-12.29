@@ -343,8 +343,8 @@ export default function ShoreView() {
           <div id="make-case">
             <p id="report-location"></p>
             <p>
-              글에 등장한 분도 신고할 수 있습니다. 원문과 사진을 옮기지 않고
-              위치와 사유만 운영자에게 보냅니다.
+              글에 등장한 분도 신고할 수 있습니다. 원문이나 사진 없이 리본
+              위치와 신고 사유만 접수해 암호화합니다.
             </p>
             <label htmlFor="reason">신고 사유</label>
             <select id="reason" defaultValue="">
@@ -358,8 +358,9 @@ export default function ShoreView() {
               ))}
             </select>
             <p>
-              운영자가 검토해 공개 여부를 결정합니다. 접수 정보는 암호화해 최대
-              90일간 보관합니다.
+              신고해도 글이 자동으로 가려지지 않습니다. 담당자가 확인하기까지
+              시간이 걸릴 수 있습니다. 접수 후 90일 동안 결과를 조회할 수 있으며
+              만료된 기록은 매일 정리합니다.
             </p>
             <button id="report-send" className="ok">
               비공개로 접수하기

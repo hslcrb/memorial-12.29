@@ -6,7 +6,7 @@ const a = { segment: 0, slot: 4, color: "#83cdf2", message: "오래 기억합니
 function setup(signal?: AbortSignal) {
   const queue: {
     path: string;
-    send: (ribbons: Ribbon[], status?: number) => void;
+    send: (ribbons: Ribbon[], status?: number, revision?: number) => void;
   }[] = [];
   const events: string[] = [];
   const messages = new Map<string, Ribbon>();
@@ -21,8 +21,8 @@ function setup(signal?: AbortSignal) {
       new Promise((resolve) =>
         queue.push({
           path,
-          send: (ribbons, status = 200) =>
-            resolve(Response.json({ ribbons }, { status })),
+          send: (ribbons, status = 200, revision) =>
+            resolve(Response.json({ ribbons, revision }, { status })),
         }),
       ),
   });
@@ -276,4 +276,124 @@ test("등록 전에 보낸 조건부 요청의 304가 뒤늦게 와도 새 글�
   assert.equal(sent.at(-1), '"3"');
   pending[2](new Response(null, { status: 304 }));
   await next;
+});
+
+test("탭을 숨기면 공개 내용부터 내리고 복귀 시 늦은 조회를 기다리지 않고 다시 확인한다", async () => {
+  let active = true;
+  const pending: ((r: Response) => void)[] = [];
+  const tags: (string | null)[] = [];
+  const messages = new Map<string, Ribbon>();
+  const drawing = { ...a, slot: 5, message: "손글씨", ink: "1ABC" };
+  const reserved = { ...a, slot: 6, hidden: true };
+  let refreshes = 0;
+  const shared = sharedRibbons({
+    messages,
+    active: () => active,
+    refresh: () => refreshes++,
+    failed: () => assert.fail("이전 탭의 응답으로 오류를 표시했다"),
+    request: (_, init) => {
+      tags.push(new Headers(init.headers).get("If-None-Match"));
+      return new Promise((resolve) => pending.push(resolve));
+    },
+  });
+  const initial = () =>
+    Response.json(
+      { revision: 3, ribbons: [a, drawing, reserved] },
+      { headers: { etag: '"initial"' } },
+    );
+  shared.move(0);
+  const first = shared.poll();
+  pending.shift()!(initial());
+  await first;
+  const delayed = shared.poll();
+  active = false;
+  shared.resume();
+  assert.equal(refreshes, 2);
+  assert.equal(shared.loaded.size, 0);
+  assert.deepEqual([...messages.keys()], ["0:6"]);
+  assert.ok(messages.get("0:6")?.hidden);
+  assert.equal(shared.register(drawing, 3), false);
+  await assert.rejects(shared.reload(0));
+  assert.equal(pending.length, 1);
+
+  active = true;
+  shared.resume();
+  const returning = shared.poll();
+  assert.equal(pending.length, 2);
+  assert.equal(tags.at(-1), null);
+  assert.equal(shared.loaded.size, 0);
+  assert.equal(shared.register(a, 3), false);
+  pending[1](
+    Response.json({
+      revision: 4,
+      ribbons: [a, { ...drawing, hidden: true }, reserved],
+    }),
+  );
+  await returning;
+  assert.ok(shared.loaded.has(0));
+  assert.deepEqual(messages.get("0:4"), a);
+  assert.ok(messages.get("0:5")?.hidden);
+  pending[0](initial());
+  await delayed;
+  assert.equal(refreshes, 3);
+  assert.equal(pending.length, 2);
+  assert.equal(messages.get("0:5")?.ink, undefined);
+  assert.equal(shared.register(drawing, 3), false);
+});
+
+test("옆자리 등록과 조회의 변경 번호가 같아도 더 최근의 공개 결정을 반영한다", async () => {
+  const messages = new Map<string, Ribbon>();
+  const b = { ...a, slot: 5, message: "먼저 도착한 등록 응답" };
+  const tags: (string | null)[] = [];
+  const shared = sharedRibbons({
+    messages,
+    active: () => true,
+    refresh() {},
+    failed: () => assert.fail("조회 실패"),
+    request: async (_, init) => {
+      tags.push(new Headers(init.headers).get("If-None-Match"));
+      if (tags.length === 1)
+        return Response.json({
+          revision: 1,
+          ribbons: [{ ...a, hidden: true }],
+        });
+      if (tags.length === 2)
+        return Response.json(
+          { revision: 3, ribbons: [a, b] },
+          { headers: { etag: '"3"' } },
+        );
+      return new Response(null, { status: 304 });
+    },
+  });
+  shared.move(0);
+  await shared.poll();
+  assert.ok(messages.get("0:4")?.hidden);
+  assert.equal(shared.register(a, 2), false);
+  assert.ok(shared.register(b, 3));
+  await shared.reload(0);
+  assert.deepEqual(messages.get("0:4"), a);
+  assert.deepEqual(messages.get("0:5"), b);
+  await shared.poll();
+  assert.equal(tags.at(-1), '"3"');
+  assert.deepEqual(messages.get("0:4"), a);
+});
+
+test("옆자리의 더 새 등록이 지연된 비공개 결정을 막지 않으며 같은 번호로 공개하지 않는다", async () => {
+  const { shared, messages, queue } = setup();
+  shared.move(0);
+  const first = shared.poll();
+  queue[0].send([a]);
+  await first;
+  const delayed = shared.poll();
+  const b = { ...a, slot: 5, message: "옆 매듭" };
+  assert.ok(shared.register(b, 3));
+  queue[1].send([{ ...a, hidden: true }], 200, 2);
+  await delayed;
+  assert.ok(messages.get("0:4")?.hidden);
+  assert.deepEqual(messages.get("0:5"), b);
+  const same = shared.reload(0);
+  queue[2].send([a], 200, 2);
+  await same;
+  assert.ok(messages.get("0:4")?.hidden);
+  assert.equal(shared.register(a, 2), false);
 });
