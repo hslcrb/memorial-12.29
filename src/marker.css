@@ -1,0 +1,114 @@
+@font-face {
+  font-family: "Tide Marker";
+  src: url("/marker-regular.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Tide Marker";
+  src: url("/marker-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+#memorial-marker {
+  --ink: #fff9ed;
+  --brass: #d7c3a1;
+  --pad: clamp(20px, 4.8vw, 42px);
+  background: linear-gradient(130deg, #473f36, #332e29 66%, #3b342d);
+  color: var(--ink);
+  border: 1px solid #968169;
+  outline: 2px solid #d1b99294;
+  outline-offset: -7px;
+  padding: clamp(27px, 5vh, 36px) var(--pad) clamp(22px, 5vh, 30px);
+  border-radius: 2px;
+  font:
+    400 17px/1.85 "Tide Marker",
+    Batang,
+    serif;
+  width: min(538px, 93vw);
+  max-height: 93dvh;
+  overscroll-behavior: contain;
+  text-wrap: pretty;
+  scrollbar-width: thin;
+}
+#memorial-marker::backdrop {
+  background: #0b151da1;
+}
+#memorial-marker .marker-close {
+  position: absolute;
+  color: var(--ink);
+  padding: 0;
+  width: 44px;
+  right: 12px;
+  top: 10px;
+  border-radius: 0;
+  font:
+    300 24px/1 system-ui,
+    sans-serif;
+  background: none;
+}
+#memorial-marker :focus-visible {
+  outline: 2px solid #a8dbfc;
+  outline-offset: 2px;
+}
+#memorial-marker .marker-date {
+  font-size: 14px;
+  color: var(--brass);
+  white-space: pre-wrap;
+  padding-right: 28px;
+}
+#memorial-marker h2 {
+  font-size: clamp(25px, 6.8vw, 38px);
+  line-height: 1.38;
+  letter-spacing: -0.045em;
+  margin: 3px 0 18px;
+  font-weight: 700;
+}
+#memorial-marker figure {
+  margin: 0;
+}
+#memorial-marker .marker-photo {
+  aspect-ratio: 800/420;
+  overflow: hidden;
+  position: relative;
+  outline: 1px solid var(--brass);
+  outline-offset: 3px;
+}
+#memorial-marker img {
+  position: absolute;
+  top: -70.238095%;
+  right: 0;
+  width: 160%;
+  height: auto;
+}
+#memorial-marker figcaption {
+  color: var(--brass);
+  font-size: 13px;
+  margin-top: 11px;
+}
+#memorial-marker p {
+  color: inherit;
+  font-size: inherit;
+  margin: 1em 0;
+}
+#memorial-marker strong {
+  display: block;
+  font-size: 1.025em;
+  font-weight: 700;
+}
+#memorial-marker footer {
+  margin-top: 1.35em;
+  padding-top: 1em;
+  border-top: 1px solid #baa78678;
+  color: var(--brass);
+  display: flex;
+  justify-content: space-between;
+  gap: 5px 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+#memorial-marker a {
+  color: inherit;
+  font-size: inherit;
+  text-underline-offset: 0.26em;
+}
