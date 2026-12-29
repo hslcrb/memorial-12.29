@@ -1,5 +1,6 @@
 import * as T from "three";
-import { markerClearing, coastLevels } from "./coast-lod.js";
+import type { ShoreUniforms } from "./weather.ts";
+import { markerClearing, coastLevels } from "./coast-lod.ts";
 
 // Evaluate one continuous field for soil, shale and rooted plants. Displacing
 // the edges by tile index would open a crack at each six-metre boundary.
@@ -50,7 +51,12 @@ diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.79,.78,.76),
                       snow*.53*smoothstep(.29,.84, fleck + .4*(mineral-.5)));
 `;
 
-function adapt(material, name, u, depth = false) {
+function adapt<M extends T.Material>(
+  material: M,
+  name: string,
+  u: Partial<ShoreUniforms>,
+  depth = false,
+) {
   const plant = name === "Grass" || name === "Reeds";
   const earth = name === "Ground";
   material.customProgramCacheKey = () =>
@@ -102,24 +108,35 @@ function adapt(material, name, u, depth = false) {
   return material;
 }
 
-export function prepareMarsh(coast, u) {
-  const depths = new Map();
-  const levels = new Map();
-  const clearing = new Map();
-  for (const { name, material, geometry } of coast.children) {
+export function prepareMarsh(
+  coast: T.Object3D,
+  u: Partial<ShoreUniforms>,
+  compact = false,
+) {
+  const depths = new Map<string, T.MeshDepthMaterial>();
+  const levels = new Map<string, T.BufferGeometry[]>();
+  const clearing = new Map<string, T.BufferGeometry[]>();
+  for (const mesh of coast.children) {
+    if (
+      !(mesh instanceof T.Mesh) ||
+      !(mesh.material instanceof T.MeshStandardMaterial)
+    )
+      continue;
+    const { name, material } = mesh;
+    const geometry: T.BufferGeometry = mesh.geometry;
     for (const map of [
       material.map,
       material.normalMap,
       material.roughnessMap,
     ]) {
-      if (map) map.anisotropy = name === "Reeds" ? 2 : 8;
+      if (map) map.anisotropy = name === "Reeds" ? 2 : compact ? 4 : 8;
     }
     if (name === "Wire") levels.set(name, coastLevels(name, geometry));
     if (!["Reeds", "Grass", "Rocks", "Ground"].includes(name)) continue;
     adapt(material, name, u);
     // Include the full range of wind and contour displacement when culling.
     geometry.computeBoundingSphere();
-    geometry.boundingSphere.radius += 1.5;
+    if (geometry.boundingSphere) geometry.boundingSphere.radius += 1.5;
     if (name !== "Rocks") levels.set(name, coastLevels(name, geometry));
     if (name === "Reeds" || name === "Grass")
       clearing.set(name, coastLevels(name, markerClearing(geometry)));
@@ -131,13 +148,13 @@ export function prepareMarsh(coast, u) {
       depths.set(name, adapt(depth, name, u, true));
     }
   }
-  function dress(group) {
+  function dress(group: T.Object3D) {
     for (const m of group.children) {
       if (depths.has(m.name)) m.customDepthMaterial = depths.get(m.name);
     }
     dress.lod(group, 0, 0);
   }
-  dress.lod = (group, range, level) => {
+  dress.lod = (group: T.Object3D, range: number, level: number) => {
     // A visitor can stand on the border between two spans. Keep both
     // neighbours at full detail to avoid changing the cloth's contact mesh.
     const detail =
@@ -148,8 +165,13 @@ export function prepareMarsh(coast, u) {
       if (m.name === "Reeds") m.visible = range <= 7 - level;
       const variants =
         (group.position.x === 0 && clearing.get(m.name)) || levels.get(m.name);
-      if (variants) m.geometry = variants[detail];
+      if (variants && m instanceof T.Mesh) m.geometry = variants[detail];
     }
+  };
+  dress.dispose = () => {
+    for (const material of depths.values()) material.dispose();
+    const all = new Set([...clearing.values(), ...levels.values()].flat());
+    for (const geometry of all) geometry.dispose();
   };
   return dress;
 }

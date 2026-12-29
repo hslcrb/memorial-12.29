@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Texture } from "three";
+import { Texture, Mesh, type Group, type BufferGeometry } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { prepareMarsh } from "../src/marsh.js";
+import { prepareMarsh } from "../src/marsh.ts";
 
 // Use the actual exported topology. Texture decoding requires a browser,
 // while geometry, wind weights and tile selection are independent of pixels.
@@ -17,13 +17,20 @@ const { scene } = await loader.parseAsync(
   "",
 );
 const dress = prepareMarsh(scene, {});
-function tile(x) {
+function tile(x: number) {
   const g = scene.clone();
   g.position.x = x;
   dress(g);
   return g;
 }
-const mesh = (g, name) => g.getObjectByName(name).geometry;
+const mesh = (g: Group, name: string) => {
+  const obj = g.getObjectByName(name);
+  assert.ok(obj instanceof Mesh);
+  const geometry: BufferGeometry = obj.geometry;
+  const index = geometry.index;
+  assert.ok(index);
+  return geometry as BufferGeometry & { index: typeof index };
+};
 
 test("only the central span clears whole plants from the marker", () => {
   const center = tile(0),
@@ -51,8 +58,8 @@ test("only the central span clears whole plants from the marker", () => {
 test("distant tiles share attributes, keep every seam and use fewer faces", () => {
   const east = tile(12),
     west = tile(-12);
-  const tris = (g) =>
-    g.children.reduce((sum, m) => sum + m.geometry.index.count / 3, 0);
+  const tris = (g: Group) =>
+    g.children.reduce((sum, m) => sum + mesh(g, m.name).index.count / 3, 0);
   const full = tris(east);
   for (const level of [0, 1, 2]) {
     dress.lod(east, 1, level);
@@ -63,7 +70,8 @@ test("distant tiles share attributes, keep every seam and use fewer faces", () =
     dress.lod(east, 5 - level, level);
     assert.ok(tris(east) < 0.35 * full);
     dress.lod(west, 8, level);
-    for (const { name, geometry } of scene.children) {
+    for (const { name } of scene.children) {
+      const geometry = mesh(scene, name);
       const far = mesh(east, name);
       assert.equal(far, mesh(west, name));
       for (const key in geometry.attributes)
