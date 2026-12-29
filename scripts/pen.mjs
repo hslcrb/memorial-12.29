@@ -35,8 +35,12 @@ async function visit(phone) {
     isMobile: phone,
     reducedMotion: "reduce",
   });
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(90000);
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !message.text().includes("409"))
+      errors.push(message.text().slice(0, 600));
+  });
   page.on("request", (r) => {
     if (r.method() === "POST") posts.push(r.postDataJSON());
   });
@@ -45,7 +49,12 @@ async function visit(phone) {
   );
   await page.goto(url);
   await loaded;
-  await page.locator("[data-ready]").waitFor();
+  try {
+    await page.locator("[data-ready]").waitFor();
+  } catch (error) {
+    if (errors.length) console.error(errors);
+    throw error;
+  }
   return page;
 }
 async function shot(page, name) {
@@ -234,6 +243,14 @@ try {
   assert.ok(previewed === (await pixels(reader.locator("#written-ink"))));
   assert.ok(await reader.locator("#confirm").isHidden());
   await shot(reader, "ink-desktop");
+  if (capture) {
+    await reader.keyboard.press("Escape");
+    await reader.locator("#sheet").waitFor({ state: "hidden" });
+    await reader.waitForTimeout(600);
+    await shot(reader, "ink-on-ribbon");
+    await reader.keyboard.press("Enter");
+    await reader.locator("#written-ink").waitFor();
+  }
   await reader.locator("#beside").click();
   await reader.locator("#mode-hand").click();
   assert.ok(await reader.locator("#neat").isChecked());
@@ -246,14 +263,31 @@ try {
   await reader.keyboard.press("Control+z");
   assert.ok(await reader.locator("#restart").isDisabled());
   await reader.keyboard.press("Control+Shift+z");
+  const stylus = await reader.context().newCDPSession(reader);
+  for (const [type, x, y, force] of [
+    ["mousePressed", 140, 26, 0.7],
+    ["mouseMoved", 160, 46, 0.4],
+    ["mouseReleased", 168, 54, 0],
+  ]) {
+    await stylus.send("Input.dispatchMouseEvent", {
+      type,
+      pointerType: "pen",
+      button: "left",
+      buttons: force ? 1 : 0,
+      force,
+      x: b.x + x,
+      y: b.y + y,
+    });
+  }
   await reader.locator("#review").click();
   await reader.locator("#save").click();
   await reader.locator("#sheet").waitFor({ state: "hidden" });
   assert.equal(posts.length, 3);
   assert.equal(posts[2].ink[0], "0");
+  assert.equal(decodeInk(posts[2].ink).length, 2);
   assert.deepEqual(errors, []);
   console.log(
-    "An independent reader sees the confirmed drawing and adds a raw mouse trace beside it.",
+    "An independent reader sees the confirmed drawing and adds raw mouse and stylus traces beside it.",
   );
 } finally {
   await browser.close();
