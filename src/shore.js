@@ -8,57 +8,11 @@ import {
   key,
   SKY,
 } from "./slots.js";
-import {
-  cutPattern,
-  makeTie,
-  bend,
-  loom,
-  folded,
-  styleOf,
-  ROWS,
-} from "./cloth.js";
+import { cutPattern, makeTie, loom, folded, styleOf, ROWS } from "./cloth.js";
 
-function inscription({ color, message }) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(1 / 3, 1 / 3);
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, 192, 1536);
-  const c = new T.Color(color);
-  ctx.fillStyle =
-    c.r * 0.21 + c.g * 0.72 + c.b * 0.07 > 0.21 ? "#182e43" : "#fffaf2";
-  ctx.save();
-  ctx.translate(96, 223);
-  ctx.rotate(Math.PI / 2);
-  ctx.textBaseline = "middle";
-  const chars = [...message];
-  const rows = Math.ceil(chars.length / 31);
-  const cols = Math.ceil(chars.length / rows);
-  ctx.font = '146px "Pen", "Noto Serif CJK KR",serif';
-  const widest = Math.max(
-    ...Array.from(
-      { length: rows },
-      (_, i) =>
-        ctx.measureText(chars.slice(i * cols, i * cols + cols).join("")).width,
-    ),
-  );
-  const scale = Math.min(1.15 / rows, 1200 / widest);
-  ctx.scale(scale, scale);
-  for (let i = 0; i < rows; i++)
-    ctx.fillText(
-      chars.slice(i * cols, i * cols + cols).join(""),
-      0,
-      (i - (rows - 1) / 2) * 140,
-    );
-  ctx.restore();
-  const map = new T.CanvasTexture(canvas);
-  map.flipY = false;
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
-}
+import { makeAtlas } from "./inscription.js";
+import { simulation } from "./simulation.js";
+import { simplifyPattern } from "./mobile-weave.js";
 
 // Use the same base sky blue for every existing strip. A weathered edge and a
 // light-facing fold scatter more light than freshly exposed cloth.
@@ -84,6 +38,10 @@ function batch(pattern, mat, depth, count) {
     "color",
     new T.InstancedBufferAttribute(new Float32Array(3 * count), 3),
   );
+  geo.setAttribute(
+    "cutWidth",
+    new T.InstancedBufferAttribute(new Float32Array(count), 1),
+  );
   geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0.8, 0.16), 4.15);
   geo.instanceCount = 0;
   const m = new T.Mesh(geo, mat);
@@ -92,16 +50,18 @@ function batch(pattern, mat, depth, count) {
   return m;
 }
 
-function place(mesh, tie, color) {
-  const { peg, color: rgb } = mesh.geometry.attributes;
+function place(mesh, tie, color, written) {
+  const { peg, color: rgb, cutWidth } = mesh.geometry.attributes;
   const i = mesh.geometry.instanceCount++;
   peg.setXYZW(i, tie.root.x, tie.root.y, tie.root.z, tie.row);
   rgb.setXYZ(i, color.r, color.g, color.b);
-  peg.needsUpdate = rgb.needsUpdate = true;
+  cutWidth.setX(i, written ? -tie.width : tie.width);
+  cutWidth.needsUpdate = peg.needsUpdate = rgb.needsUpdate = true;
 }
 
 // Two low-resolution strands per knot in the haze. They keep the close mesh's
-// lengths, width and tilt, without allocating bones outside the three near bays.
+// lengths. Same-level ends share the drift of the air at each drop height.
+// A constant plane per peg level keeps distant layers in stable order.
 function farFabric(u) {
   const mat = new T.MeshStandardMaterial({
     roughness: 0.71,
@@ -120,18 +80,24 @@ function farFabric(u) {
         `
       #include <begin_vertex>
       float station=modelMatrix[3].x+instanceMatrix[3].x;
-      float h=1.-uv.y;
-      float pulse=sin(clockTime*2.75-station*2.1-h*1.3);
-      transformed.x+=h*wind*(.31+.18*pulse+.045*sin(h*8.+station*19.));
-      transformed.z+=wind*h*(.24+.07*sin(station+h*7.-clockTime*4.));
-      transformed.y+=h*h*wind*.125;
+      float h=-position.y*instanceMatrix[1].y;
+      float pulse=sin(clockTime*2.75-station*.64-h*1.3);
+      transformed.x+=h*wind*(.28+.13*pulse+.035*sin(h*8.+station*.3))/instanceMatrix[0].x;
     `,
       );
   };
   return { mat, geo: new T.PlaneGeometry(1, 1, 1, 6).translate(0, -0.5, 0) };
 }
 
-export function makeShore(scene, coast, air, u, messages) {
+export function makeShore(
+  scene,
+  coast,
+  air,
+  u,
+  messages,
+  compact = false,
+  invalidate = () => {},
+) {
   const dressBank = prepareMarsh(coast, u);
   const base = new T.Mesh(
     new T.BoxGeometry(430, 0.2, 155),
@@ -148,14 +114,21 @@ export function makeShore(scene, coast, air, u, messages) {
   const patterns = Array.from({ length: 16 }, (_, i) =>
     cutPattern(air.getObjectByName("Ribbon" + (i || "")).geometry),
   );
-  const { data, texture } = loom();
+  if (compact) patterns.forEach(simplifyPattern);
+  const { texture } = loom();
+  const atlas = makeAtlas(),
+    physics = simulation(patterns, texture, invalidate, compact);
+  let data = texture.image.data,
+    visible = new Set(),
+    layout = [],
+    level = compact ? 1 : 0;
   const satin = new T.MeshStandardMaterial({
     roughness: 0.68,
     metalness: 0,
     side: T.DoubleSide,
     vertexColors: true,
   });
-  const sky = folded(satin.clone(), texture, u);
+  const sky = folded(satin, texture, u, atlas);
   const depth = folded(
     new T.MeshDepthMaterial({
       depthPacking: T.RGBADepthPacking,
@@ -166,31 +139,36 @@ export function makeShore(scene, coast, air, u, messages) {
   );
   const distant = farFabric(u);
   const dummy = new T.Object3D();
-  const tiles = new Map(),
-    writing = new Map();
+  const tiles = new Map();
   let center,
     list = [],
     active = [];
 
   function animate() {
-    for (const tie of active) bend(tie, u.clockTime.value, u.wind.value, data);
-    texture.needsUpdate = true;
+    if (physics.advance(u.clockTime.value, u.wind.value)) {
+      visible = new Set(layout);
+      populate();
+    }
+    data = texture.image.data;
+    return visible.size > 0;
   }
 
   function refresh() {
-    active = [];
-    for (const [id, m] of writing) {
-      if (Math.abs(Number(id.split(":")[0]) - center) > 1) {
-        m.material.map.dispose();
-        m.material.dispose();
-        m.geometry.dispose();
-        m.removeFromParent();
-        writing.delete(id);
+    if (center === undefined) return;
+    layout = [];
+    for (const [id, g] of tiles)
+      if (Math.abs(id - center) <= 1) {
+        for (const a of g.userData.spots)
+          if (a.tied || messages.has(key(a))) layout.push(a);
       }
-    }
+    physics.arrange(layout, center);
+    populate();
+  }
+  function populate() {
+    active = [];
     for (const [i, g] of tiles) {
       const { bundles, light, ties } = g.userData;
-      const near = Math.abs(i - center) <= 1;
+      const near = Math.abs(i - center) <= 1 && visible.has(ties[0].a);
       light.visible = !near;
       light.count = 0;
       if (near && !bundles.length)
@@ -204,20 +182,18 @@ export function makeShore(scene, coast, air, u, messages) {
         const a = tie.a,
           id = key(a),
           entry = messages.get(id);
-        if (!a.tied && !entry) continue;
+        if ((!a.tied && !entry) || (near && !visible.has(a))) continue;
         if (!near) {
           const col = entry ? new T.Color(entry.color) : tint(a, false);
           for (let j = 0; j < 2; j++) {
             dummy.position.copy(tie.root);
-            dummy.rotation.set(
-              -0.16,
-              tie.yaw + (j ? -0.58 : 0.33),
-              tie.tilt + (j ? -0.23 : 0.13),
-            );
+            dummy.position.x += j ? -0.024 : 0.024;
+            dummy.position.z =
+              0.022 + (a.y - 0.49) * 0.125 + (j ? -0.002 : 0.002);
             const length = j
               ? tie.short * tie.pattern.center[44].length()
               : tie.long * tie.pattern.center[25].length();
-            dummy.scale.set(0.048 * tie.width, length, length);
+            dummy.scale.set(0.039 * tie.width, length, length);
             dummy.updateMatrix();
             light.setMatrixAt(light.count, dummy.matrix);
             light.setColorAt(light.count++, col);
@@ -225,20 +201,12 @@ export function makeShore(scene, coast, air, u, messages) {
           continue;
         }
         active.push(tie);
-        if (!entry) {
-          place(bundles[styleOf(a)], tie, tint(a, false));
-        } else if (!writing.has(id)) {
-          const mat = folded(satin.clone(), texture, u);
-          mat.map = inscription(entry);
-          const m = batch(tie.pattern, mat, depth, 1);
-          place(
-            m,
-            tie,
-            entry.color === SKY ? tint(a, true) : new T.Color(1, 1, 1),
-          );
-          writing.set(id, m);
-          g.add(m);
+        const color = entry ? new T.Color(entry.color) : tint(a, false);
+        if (entry) {
+          if (entry.color === SKY) color.multiply(tint(a, true));
+          atlas.inscribe(tie, entry);
         }
+        place(bundles[styleOf(a)], tie, color, !!entry);
       }
       for (const m of bundles) m.visible = m.geometry.instanceCount > 0;
       if (!near) {
@@ -293,8 +261,8 @@ export function makeShore(scene, coast, air, u, messages) {
         if (m.userData.coastal) {
           m.castShadow = range <= 1 && m.name !== "Ground";
           m.receiveShadow = range <= 2;
-          if (m.name === "Wire" || m.name === "Grass") m.visible = range <= 4;
         }
+      dressBank.lod(g, range, level);
     }
     refresh();
     return true;
@@ -350,10 +318,10 @@ export function makeShore(scene, coast, air, u, messages) {
           pivot.fromArray(data, idx);
           (verts[j] ??= new T.Vector3())
             .fromBufferAttribute(position, j)
-            .multiplyScalar(data[idx + 3])
-            .applyQuaternion(q)
-            .add(pivot)
-            .add(origin);
+            .multiplyScalar(tie.width)
+            .applyQuaternion(q);
+          if (seam.getX(j)) verts[j].z *= data[idx + 3];
+          verts[j].add(pivot).add(origin);
         }
         const ids = geometry.index.array;
         for (let j = 0; j < ids.length; j += 3) {
@@ -386,5 +354,9 @@ export function makeShore(scene, coast, air, u, messages) {
     const free = closestFree(list, messages, hit.x, hit.y);
     if (free && Math.abs(free.x - hit.x) < 2) return free;
   }
-  return { refresh, move, animate, pick, spots: () => list };
+  function setBudget(value) {
+    level = value;
+    for (const [id, g] of tiles) dressBank.lod(g, Math.abs(id - center), level);
+  }
+  return { refresh, move, animate, pick, setBudget, spots: () => list };
 }

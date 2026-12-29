@@ -100,8 +100,8 @@ test("the projected foreground ribbon stays selectable after leaving and returni
     shore.animate();
     if (segment === 0) {
       assert.equal(at(320, 325).tied, false);
-      assert.equal(at(272, 435).slot, 22);
-      assert.equal(at(281, 379).slot, 22);
+      assert.equal(at(272, 435).slot, 79);
+      assert.equal(at(295, 399).slot, 22);
     }
   }
 });

@@ -1,3 +1,4 @@
+import { inkHeader, inkFragment } from "./inscription.js";
 import * as T from "three";
 import { CAPACITY } from "./slots.js";
 
@@ -171,7 +172,7 @@ export function loom() {
 }
 
 const transform = `
-attribute float seam;
+attribute float seam,cutWidth;
 attribute vec4 peg;
 uniform highp sampler2D spines;
 vec3 turn(vec4 q,vec3 v){
@@ -181,9 +182,10 @@ vec4 frameAt(int n){return texelFetch(spines,ivec2(2*int(seam)+n,int(peg.w)),0);
 `;
 
 // Identical cross sections drive the colour and shadow passes.
-export function folded(material, texture, u) {
-  material.customProgramCacheKey = () => "cloth-frame-v2";
+export function folded(material, texture, u, atlas) {
+  material.customProgramCacheKey = () => "cloth-frame-v3";
   material.onBeforeCompile = (shader) => {
+    if (atlas) shader.uniforms.writing = atlas.texture;
     shader.uniforms.spines = { value: texture };
     shader.uniforms.rain = u.rain;
     shader.uniforms.snow = u.snow;
@@ -201,22 +203,26 @@ export function folded(material, texture, u) {
           "#include <begin_vertex>",
           `
         vec4 pivot=frameAt(0);
-        vec3 transformed=peg.xyz+pivot.xyz+turn(frameAt(1),position*pivot.w);
+        vec3 section=turn(frameAt(1),position*abs(cutWidth));
+        if(seam>0.)section.z*=pivot.w;
+        vec3 transformed=peg.xyz+pivot.xyz+section;
       `,
         );
     shader.vertexShader =
-      "varying vec2 weave;\n" +
+      "varying vec2 weave; flat varying float writtenRow;\n" +
       shader.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nweave=uv;",
+        "#include <uv_vertex>\nweave=uv;writtenRow=cutWidth<0.?peg.w:-1.;",
       );
     shader.fragmentShader =
-      "varying vec2 weave;\nuniform float rain,snow;\n" +
+      inkHeader +
+      "\nuniform float rain,snow;\n" +
       shader.fragmentShader
         .replace(
           "#include <color_fragment>",
           `
         #include <color_fragment>
+        ${inkFragment}
         float border=min(weave.x,1.-weave.x);
         float band=1.-smoothstep(.008,.036,border);
         float s=weave.y>.09?(weave.y-.1)/.9:(weave.y-.02)/.06;
