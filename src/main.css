@@ -96,11 +96,49 @@ dialog::backdrop {
   background: #23394852;
   backdrop-filter: blur(5px);
 }
+#swatch,
+.info-links .repository span {
+  background-color: var(--ribbon, #83cdf2);
+}
 #swatch {
-  background: var(--ribbon, #83cdf2);
   height: 35px;
   width: 33px;
   mask: url(/ribbon-base.svg) center/contain no-repeat;
+}
+.info-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 12px;
+  border-top: 1px solid #2037491a;
+  padding-top: 8px;
+  margin-bottom: -10px;
+}
+.info-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-underline-offset: 4px;
+}
+.info-links a:focus-visible {
+  outline: 2px solid #235678;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.info-links .repository {
+  gap: 7px;
+  color: #203749;
+  font-weight: 600;
+  text-decoration: none;
+}
+.info-links .repository:hover {
+  text-decoration: underline;
+}
+.info-links .repository span {
+  width: 26px;
+  height: 26px;
+  mask: url(/github-mark.svg) center / contain no-repeat;
 }
 h1,
 blockquote {

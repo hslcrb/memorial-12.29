@@ -1,3 +1,4 @@
+import { repository } from "./repository";
 import { SKY } from "../src/slots.ts";
 import {
   backLabel,
@@ -143,7 +144,19 @@ export default function ShoreView() {
               <input type="checkbox" id="still" /> 움직임 줄이기
             </label>
           </details>
-          <a href="/development/sources/">이름과 리본의 기록</a>
+          <footer className="info-links">
+            <a href="/development/sources/">이름과 리본의 기록</a>
+            <a
+              className="repository"
+              href={repository}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub에서 추모 공간 저장소 열기 (새 탭)"
+            >
+              <span aria-hidden="true" />
+              GitHub
+            </a>
+          </footer>
         </div>
         <form id="write" hidden>
           <fieldset id="colors">
