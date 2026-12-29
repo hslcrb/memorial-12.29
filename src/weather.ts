@@ -1,3 +1,4 @@
+import { bakedLight } from "./shore-light.ts";
 import * as T from "three";
 import { makeStars } from "./constellations.ts";
 import { makeMeteors } from "./meteors.ts";
@@ -425,12 +426,20 @@ export async function makeWeather(
   compact = false,
   initialBudget = compact ? 1 : 0,
 ) {
-  const u = await uniforms(compact);
+  const [u, baked] = await Promise.all([
+    uniforms(compact),
+    compact && initialBudget === 2 ? bakedLight() : undefined,
+  ]);
   // Use a low-resolution plate for the broad reflection in brushed metal.
-  const envCanvas = downsample(u.evening.value.image, compact ? 256 : 512);
-  const environment = new T.CanvasTexture(envCanvas);
-  environment.mapping = T.EquirectangularReflectionMapping;
-  environment.colorSpace = T.SRGBColorSpace;
+  const environment =
+    baked ??
+    (() => {
+      const envCanvas = downsample(u.evening.value.image, compact ? 256 : 512);
+      const environment = new T.CanvasTexture(envCanvas);
+      environment.mapping = T.EquirectangularReflectionMapping;
+      environment.colorSpace = T.SRGBColorSpace;
+      return environment;
+    })();
   scene.environment = environment;
   scene.environmentIntensity = 0.64;
   const sky = air.getObjectByName("Sky"),
