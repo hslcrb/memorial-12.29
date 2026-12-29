@@ -3,6 +3,8 @@ if (!existsSync("out/index.html") || !existsSync("out/development/index.html"))
   throw Error("Incomplete Next export");
 rmSync("dist", { recursive: true, force: true });
 renameSync("out", "dist");
+// Cloudflare normalizes /404.html to /404/. Keep one canonical file.
+if (existsSync("dist/404/index.html")) rmSync("dist/404.html", { force: true });
 copyFileSync("LICENSES/three.txt", "dist/three-license.txt");
 copyFileSync("LICENSES/NanumPenScript.txt", "dist/pen-license.txt");
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
