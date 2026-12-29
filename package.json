@@ -1,31 +1,44 @@
 {
   "name": "memorial-1229",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "test": "node --test test/*.test.js",
-    "build": "vite build && node scripts/pack.mjs && node scripts/journal.mjs && node scripts/worker.mjs",
-    "preview": "vite preview",
-    "check:browser": "node scripts/browser.mjs",
+    "dev": "tsx scripts/dev.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
+    "test": "node --import tsx --test test/*.test.ts",
+    "build": "tsx scripts/prepare.ts && next build --webpack && tsx scripts/pack.ts && tsx scripts/worker.ts",
+    "preview": "tsx scripts/preview.ts",
     "art": "blender -b -t 3 --python-exit-code 1 -P art/coast.py && blender -b -t 3 --python-exit-code 1 -P art/air.py && blender -b -t 1 --python-exit-code 1 -P art/marker.py",
-    "check:shared": "node scripts/same-shore.mjs",
-    "check:pen": "node scripts/pen.mjs",
-    "check:marker": "node scripts/marker.mjs",
-    "check:budget": "node scripts/draw-budget.mjs",
-    "check:motion": "node scripts/motion.mjs"
+    "check:browser": "node scripts/browser.ts",
+    "check:shared": "node scripts/same-shore.ts",
+    "check:pen": "tsx scripts/pen.ts",
+    "check:marker": "tsx scripts/marker.ts",
+    "check:budget": "node scripts/draw-budget.ts",
+    "check:motion": "node scripts/motion.ts",
+    "check:storm": "tsx scripts/storm.ts",
+    "check:walk": "node scripts/walk.ts"
   },
   "dependencies": {
     "marked": "18.4.4",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "three": "0.188.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
     "cf": "1.4.0",
+    "esbuild": "0.28.2",
     "miniflare": "5.20261217.1",
     "playwright": "1.66.1",
     "prettier": "3.10.3",
-    "vite": "8.4.6"
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
   },
   "license": "MIT"
 }

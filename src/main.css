@@ -100,7 +100,7 @@ dialog::backdrop {
   background: var(--ribbon, #83cdf2);
   height: 35px;
   width: 33px;
-  mask: url(../ribbon-base.svg) center/contain no-repeat;
+  mask: url(/ribbon-base.svg) center/contain no-repeat;
 }
 h1,
 blockquote {

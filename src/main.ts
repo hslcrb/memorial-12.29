@@ -1,0 +1,612 @@
+import * as T from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { makeWeather } from "./weather.ts";
+import { makeShore } from "./shore.ts";
+import { sharedRibbons } from "./shared.ts";
+import { makeMarker } from "./marker.ts";
+import { makeSheet } from "./sheet.ts";
+import { closestFree, segmentAt, key } from "./slots.ts";
+
+import { $ } from "./dom.ts";
+import type { Anchor } from "./slots.ts";
+import type { Ribbon } from "./shared.ts";
+
+export async function start(signal: AbortSignal) {
+  const listen = <K extends keyof WindowEventMap>(
+    event: K,
+    handler: (e: WindowEventMap[K]) => void,
+  ) => window.addEventListener(event, handler, { signal });
+  const canvas = $("place"),
+    hint = $("pointer"),
+    messages = new Map<string, Ribbon>();
+  const clamp = T.MathUtils.clamp;
+  let timeout: number;
+  function notify(text: string, ms = 3200) {
+    clearTimeout(timeout);
+    $("status").textContent = text;
+    timeout = window.setTimeout(() => ($("status").textContent = ""), ms);
+  }
+
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(60, 1, 0.035, 750);
+  camera.position.set(0.34, 1.63, 1.44);
+  const compact = navigator.maxTouchPoints > 0 || innerWidth < 700;
+  let level = compact ? 1 : 0;
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: !compact,
+    powerPreference: "high-performance",
+  });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  function size() {
+    renderer.setPixelRatio(
+      Math.min(
+        [1.7, 1.25, 1][level],
+        devicePixelRatio,
+        Math.sqrt(
+          [2400000, 920000, 580000][level] / (innerWidth * innerHeight),
+        ),
+      ),
+    );
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    camera.fov = clamp(83 - 16 * camera.aspect, 53, 79);
+    camera.updateProjectionMatrix();
+  }
+  size();
+  listen("resize", size);
+  const loader = new GLTFLoader();
+  async function model(name: string) {
+    const path = "/" + name + ".glb";
+    if (process.env.NODE_ENV === "development")
+      return (await loader.loadAsync(path)).scene;
+    const response = await fetch(path + ".bin", { signal });
+    if (!response.ok || !response.body) throw new Error(path);
+    const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+    return (
+      await loader.parseAsync(await new Response(stream).arrayBuffer(), "/")
+    ).scene;
+  }
+  // Use model download time for the first read. A slow shader compilation
+  // should not consume the network timeout of an already completed response.
+  let initialShore: ReturnType<typeof makeShore> | undefined;
+  let nextFrame = 0;
+  const schedule = () => {
+    if (!signal.aborted) nextFrame = requestAnimationFrame(frame);
+  };
+  signal.addEventListener(
+    "abort",
+    () => {
+      cancelAnimationFrame(nextFrame);
+      window.clearTimeout(timeout);
+      scene.traverse((mesh) => {
+        if (!(mesh instanceof T.Mesh || mesh instanceof T.Points)) return;
+        mesh.geometry.dispose();
+        for (const material of Array.isArray(mesh.material)
+          ? mesh.material
+          : [mesh.material]) {
+          for (const value of Object.values(material))
+            if (value instanceof T.Texture) value.dispose();
+          material.dispose();
+        }
+        mesh.customDepthMaterial?.dispose();
+      });
+      initialShore?.dispose();
+      renderer.dispose();
+      delete canvas.dataset.ready;
+      delete canvas.dataset.marker;
+    },
+    { once: true },
+  );
+  let dirty = true,
+    poseReady = false;
+  const shared = sharedRibbons({
+    signal,
+    messages,
+    active: () => !document.hidden,
+    refresh() {
+      initialShore?.refresh();
+      dirty = true;
+    },
+    failed() {
+      if (!$("sheet").open)
+        notify("리본을 불러오지 못했습니다. 잠시 후 다시 연결합니다.", 4800);
+    },
+  });
+  shared.move(segmentAt(camera.position.x));
+  const [coast, air] = await Promise.all(["coast", "air"].map(model));
+  const pen = new FontFace("Pen", "url(/pen.woff2)");
+  try {
+    await pen.load();
+    signal.throwIfAborted();
+    document.fonts.add(pen);
+    signal.addEventListener("abort", () => document.fonts.delete(pen), {
+      once: true,
+    });
+  } catch {
+    console.warn("손글씨 글꼴이 없어 기본 글꼴을 씁니다.");
+  }
+  signal.throwIfAborted();
+  const weather = await makeWeather(scene, air, camera, compact);
+  if (signal.aborted) {
+    weather.dispose();
+    return;
+  }
+  signal.addEventListener("abort", () => weather.dispose(), { once: true });
+  const shore = (initialShore = makeShore(
+    scene,
+    coast,
+    air,
+    weather.u,
+    messages,
+    compact,
+    () => {
+      poseReady = true;
+    },
+  ));
+  const marker = makeMarker(
+    scene,
+    () => {
+      dirty = true;
+      canvas.dataset.marker = "ready";
+    },
+    signal,
+  );
+  const cursor = new T.Vector2();
+  const raycast = new T.Raycaster();
+  const keys = new Set<string>();
+  let yaw = camera.aspect < 0.9 ? 0.79 : 0.915,
+    pitch = -0.225,
+    walk = 0,
+    destination: T.Vector3 | null = null,
+    previous = 0,
+    time = 0,
+    season = 0;
+  function nearest(
+    add: boolean,
+    relative?: Anchor | null,
+    writtenOnly = false,
+  ) {
+    const x =
+      relative?.x ?? camera.position.x + Math.sin(yaw) * camera.position.z;
+    if (add) return closestFree(shore.spots(), messages, x, 1.22);
+    const d = (a: Anchor) => Math.hypot(a.x - x, a.y - 1.19);
+    return ribbons(writtenOnly).sort((a, b) => d(a) - d(b))[0];
+  }
+  function ribbons(writtenOnly: boolean) {
+    return shore
+      .spots()
+      .filter((a) => (!writtenOnly && a.tied) || messages.has(key(a)));
+  }
+  let selected: Anchor | null | undefined;
+  function stepAlongFence(direction: number, writtenOnly = false) {
+    const list = ribbons(writtenOnly).sort((a, b) => a.x - b.x || a.y - b.y);
+    if (!list.length) {
+      const text = shared.loaded.has(segmentAt(camera.position.x))
+        ? "가까운 리본에는 아직 글이 없습니다."
+        : "이곳의 글을 확인하고 있습니다. 잠시 후 다시 선택해 주세요.";
+      if (sheet.active()) $("error").textContent = text;
+      else notify(text);
+      return;
+    }
+    const index = list.findIndex((a) => selected && key(a) === key(selected));
+    if (index >= 0)
+      selected = list[(index + direction + list.length) % list.length];
+    else selected = nearest(false, null, writtenOnly);
+    if (!selected) return;
+    camera.position.x = selected.x;
+    camera.position.z = 1.25;
+    focus(selected);
+    destination = null;
+    if (writtenOnly) sheet.open(selected);
+    else
+      notify(
+        messages.get(key(selected))?.message ||
+          "빈 하늘색 리본 · Enter로 글 남기기",
+      );
+  }
+  $("written").onclick = () => stepAlongFence(1, true);
+  function focus(a: Anchor) {
+    fenceView = null;
+    yaw = Math.atan2(a.x - camera.position.x, camera.position.z);
+    pitch = -Math.atan2(
+      1.83 - a.y,
+      Math.hypot(a.x - camera.position.x, camera.position.z),
+    );
+  }
+  const sheet = makeSheet({
+    signal,
+    messages,
+    nearest,
+    onChange: (a) => {
+      dirty = true;
+      selected = a;
+      if (Math.abs(a.x - camera.position.x) > 2.7) {
+        camera.position.x = a.x;
+        camera.position.z = 1.32;
+      }
+      shore.refresh();
+      focus(a);
+    },
+    reload: shared.reload,
+    loaded: shared.loaded,
+    notify,
+  });
+  $("sheet").addEventListener(
+    "close",
+    () => {
+      keys.clear();
+      destination = null;
+    },
+    { signal },
+  );
+  const still = $("still");
+  still.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const weatherMode = $("weather");
+  const weatherTimes = [0, 0, 191, 276, 416, 508];
+  function ray(x: number, y: number) {
+    raycast.setFromCamera(
+      cursor.set((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
+      camera,
+    );
+    return raycast.ray;
+  }
+  const ground = new T.Plane(new T.Vector3(0, 1, 0), 0);
+  const contacts = new Map<
+    number,
+    {
+      x: number;
+      y: number;
+      moved: boolean;
+      panel: boolean;
+      tie?: Anchor | null;
+    }
+  >();
+  let hold: number,
+    lastHover = 0,
+    shown = false;
+  // The nearest edge of the stone base is at z=3.727. All walking paths
+  // already stop at z=3.5, so no separate physics body is needed.
+  let fenceView: { yaw: number; pitch: number; position: T.Vector3 } | null =
+    null;
+  function stopWalking() {
+    clearTimeout(hold);
+    contacts.clear();
+    keys.clear();
+    selected = null;
+    destination = null;
+    hint.hidden = true;
+    if (sheet.active()) $("sheet").close();
+  }
+  function faceMarker() {
+    if (canvas.dataset.marker === "failed") return readMarker();
+    stopWalking();
+    if (!fenceView) {
+      const facingFence = Math.cos(yaw) > 0;
+      fenceView = {
+        position: camera.position.clone(),
+        yaw: facingFence ? yaw : 0,
+        pitch: facingFence ? pitch : -0.225,
+      };
+    }
+    camera.position.set(0.1, 1.63, 2.05);
+    const d = marker.target.clone().sub(camera.position);
+    yaw = Math.atan2(d.x, -d.z);
+    pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
+    notify("안내판을 누르거나 Enter로 크게 읽으세요.");
+  }
+  function faceFence() {
+    stopWalking();
+    if (fenceView) {
+      camera.position.copy(fenceView.position);
+      ({ yaw, pitch } = fenceView);
+      fenceView = null;
+    } else {
+      yaw = camera.aspect < 0.9 ? 0.79 : 0.915;
+      pitch = -0.225;
+      camera.position.z = 1.44;
+    }
+    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
+    notify("");
+  }
+  function readMarker() {
+    stopWalking();
+    notify("");
+    marker.open(faceFence);
+  }
+  marker.ready.then((loaded) => {
+    if (loaded || signal.aborted) return;
+    canvas.dataset.marker = "failed";
+    if (fenceView && !sheet.active() && !marker.active()) readMarker();
+  });
+  $("marker-find").onclick = faceMarker;
+  $("marker-back").onclick = faceFence;
+  canvas.onpointerdown = (e) => {
+    selected = null;
+    canvas.setPointerCapture(e.pointerId);
+    // Capture the actual fold under the fingertip before the next gust.
+    const line = ray(e.clientX, e.clientY);
+    const panel = marker.hit(line);
+    contacts.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      moved: false,
+      panel,
+      tie: panel ? null : shore.pick(line, e.shiftKey),
+    });
+    if (contacts.size > 1) for (const p of contacts.values()) p.moved = true;
+    clearTimeout(hold);
+    hint.hidden = true;
+    destination = null;
+    if (contacts.size === 1)
+      hold = window.setTimeout(() => {
+        contacts.clear();
+        sheet.help();
+      }, 720);
+  };
+  canvas.onpointermove = (e) => {
+    const { clientX: x, clientY: y } = e;
+    const p = contacts.get(e.pointerId);
+    if (p) {
+      const dx = x - p.x,
+        dy = y - p.y;
+      if (!p.moved && Math.hypot(dx, dy) < 5) return;
+      clearTimeout(hold);
+      if (contacts.size === 1) {
+        yaw -= (dx * 2.1) / innerHeight;
+        pitch = clamp(pitch + (dy * 1.7) / innerHeight, -1.17, 1.12);
+      } else {
+        camera.position.x -= dx * 0.007;
+        camera.position.z = clamp(camera.position.z - dy * 0.005, 0.62, 3.5);
+      }
+      Object.assign(p, { moved: true, x, y });
+      return;
+    }
+    if (e.pointerType !== "mouse" || performance.now() - lastHover < 55) return;
+    lastHover = performance.now();
+    const line = ray(x, y);
+    const a = marker.hit(line) ? "marker" : shore.pick(line);
+    canvas.style.cursor = a ? "pointer" : "grab";
+    hint.hidden = !a;
+    if (a) {
+      hint.textContent =
+        a === "marker"
+          ? "안내판 크게 읽기"
+          : messages.has(key(a))
+            ? "글 읽기"
+            : a.tied
+              ? "리본에 글 남기기"
+              : "새 리본 달기";
+      hint.style.left = clamp(x + 13, 4, innerWidth - 129) + "px";
+      hint.style.top = clamp(y + 17, 4, innerHeight - 39) + "px";
+    }
+  };
+  canvas.onpointerleave = () => (hint.hidden = true);
+  canvas.onpointercancel = (e) => {
+    clearTimeout(hold);
+    contacts.delete(e.pointerId);
+  };
+  canvas.onpointerup = (e) => {
+    const p = contacts.get(e.pointerId);
+    canvas.onpointercancel?.(e);
+    if (!p || p.moved || sheet.active() || marker.active()) return;
+    if (p.panel) return readMarker();
+    const line = ray(e.clientX, e.clientY);
+    const a = p.tie;
+    if (a) {
+      sheet.open(a);
+      return;
+    }
+    const hit = line.intersectPlane(ground, new T.Vector3());
+    if (hit && hit.z > 0.2 && hit.z < 7) {
+      destination = hit;
+      destination.z = clamp(hit.z, 0.62, 3.5);
+      destination.x = clamp(
+        hit.x,
+        camera.position.x - 12,
+        camera.position.x + 12,
+      );
+    } else sheet.help();
+  };
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  canvas.onwheel = (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    selected = null;
+    camera.position.x += clamp((e.deltaY + e.deltaX) * 0.003, -0.6, 0.6);
+    destination = null;
+    e.preventDefault();
+  };
+  listen("keydown", (e) => {
+    if (
+      sheet.active() ||
+      marker.active() ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.target === $("help")
+    )
+      return;
+    const k = e.key.toLowerCase();
+    hint.hidden = true;
+    if (k === "m" || e.code === "KeyM") {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (
+          Math.cos(yaw) < 0 &&
+          (fenceView || marker.hit(ray(innerWidth / 2, innerHeight / 2)))
+        )
+          faceFence();
+        else faceMarker();
+      }
+      return;
+    }
+    if (k === "h" || k === "?") sheet.help();
+    if (k === "[" || k === "]" || k === "{" || k === "}") {
+      e.preventDefault();
+      if (!e.repeat || !e.shiftKey)
+        stepAlongFence(
+          k === "[" || k === "{" ? -1 : 1,
+          e.shiftKey || k === "{" || k === "}",
+        );
+    }
+    if (k === "enter") {
+      e.preventDefault();
+      if (
+        marker.hit(ray(innerWidth / 2, innerHeight / 2)) ||
+        (Math.cos(yaw) < 0 && fenceView && !canvas.dataset.marker)
+      )
+        return readMarker();
+      sheet.open(selected || nearest(false));
+    }
+    if (k === "n") sheet.open(nearest(true, selected));
+    if (/^[0-5]$/.test(k)) weatherMode.selectedIndex = Number(k);
+    if (
+      [
+        "w",
+        "s",
+        "a",
+        "d",
+        "arrowup",
+        "arrowdown",
+        "arrowleft",
+        "arrowright",
+        "q",
+        "e",
+      ].includes(k)
+    ) {
+      e.preventDefault();
+      selected = null;
+      keys.add(k);
+      destination = null;
+    }
+  });
+  listen("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  listen("blur", () => keys.clear());
+  let previousView: string | undefined,
+    slow = 0,
+    fast = 0;
+  function balance(dt: number) {
+    // Hysteresis keeps a single compilation stall or a tab switch from
+    // repeatedly reallocating the drawing buffer.
+    if (!compact || still.checked || !shown) return;
+    slow = dt > 0.038 ? slow + 1 : Math.max(0, slow - 1);
+    fast = dt < 0.022 ? fast + 1 : 0;
+    if (level === 1 ? slow < 18 : fast < 210) return;
+    level = level === 1 ? 2 : 1;
+    slow = fast = 0;
+    weather.setBudget(level);
+    shore.setBudget(level);
+    size();
+    dirty = true;
+  }
+  function frame(now: number) {
+    if (signal.aborted) return;
+    const dt = previous ? Math.min(0.1, (now - previous) * 0.001) : 0;
+    previous = now;
+    if (document.hidden || (shown && (marker.active() || sheet.active()))) {
+      schedule();
+      return;
+    }
+    balance(dt);
+    if (!still.checked) {
+      time += dt;
+      season += dt;
+    }
+    const p = camera.position;
+    if (!sheet.active() && !marker.active()) {
+      const held = (k: string) => (keys.has(k) ? 1 : 0);
+      yaw += dt * (held("e") - held("q"));
+      const forward = held("w") - held("s"),
+        right = held("d") - held("a");
+      const dx =
+        forward * Math.sin(yaw) +
+        right * Math.cos(yaw) +
+        held("arrowright") -
+        held("arrowleft");
+      const dz =
+        -forward * Math.cos(yaw) +
+        right * Math.sin(yaw) +
+        held("arrowdown") -
+        held("arrowup");
+      const speed = 1.62 * dt;
+      if (destination) {
+        const dir = destination.clone().sub(p);
+        dir.y = 0;
+        if (dir.length() <= speed) destination = null;
+        else p.addScaledVector(dir.normalize(), speed);
+      }
+      p.x = clamp(p.x + dx * speed, -5999940, 5999940);
+      p.z = clamp(p.z + dz * speed, 0.62, 3.5);
+      if (!still.checked && (dx || dz || destination)) walk += speed;
+      p.y = 1.63 + (still.checked ? 0 : 0.014 * Math.sin(walk * 6.7));
+    }
+    camera.rotation.set(pitch, -yaw, 0, "YXZ");
+    const section = segmentAt(p.x);
+    if (shore.move(section)) dirty = true;
+    shared.move(section);
+    // Keep the keyboard and pointer active without redrawing still frames.
+    const view = still.checked
+      ? [
+          p.x,
+          p.z,
+          pitch,
+          yaw,
+          innerWidth,
+          innerHeight,
+          weatherMode.selectedIndex,
+        ].join(",")
+      : undefined;
+    if (still.checked && !poseReady && !dirty && previousView === view) {
+      schedule();
+      return;
+    }
+    if (dirty || (still.checked && (poseReady || view !== previousView)))
+      weather.invalidate();
+    dirty = poseReady = false;
+    previousView = view;
+    weather.update(
+      time,
+      weatherMode.selectedIndex
+        ? weatherTimes[weatherMode.selectedIndex]
+        : season,
+    );
+    if (!shore.animate(p.x, camera)) {
+      schedule();
+      return;
+    }
+    renderer.render(scene, camera);
+    if (!shown) {
+      $("loading").style.opacity = "0";
+      canvas.dataset.ready = "true";
+      shown = true;
+    }
+    schedule();
+  }
+  const poll = window.setInterval(shared.poll, 10000);
+  signal.addEventListener(
+    "abort",
+    () => {
+      clearInterval(poll);
+      clearTimeout(hold);
+      canvas.onpointerdown =
+        canvas.onpointermove =
+        canvas.onpointerup =
+        canvas.onpointercancel =
+        canvas.onpointerleave =
+          null;
+      canvas.oncontextmenu = canvas.onwheel = null;
+      $("marker-find").onclick =
+        $("marker-back").onclick =
+        $("written").onclick =
+          null;
+    },
+    { once: true },
+  );
+  document.addEventListener("visibilitychange", shared.poll, { signal });
+  listen("online", shared.poll);
+  schedule();
+}

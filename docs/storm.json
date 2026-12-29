@@ -1,0 +1,91 @@
+{
+  "command": "npm run check:storm -- --save",
+  "searchSections": [
+    -10,
+    10
+  ],
+  "denseCentreMetres": -6.543478260869565,
+  "anchorsPerMetre": 52,
+  "tiesPerPose": 576,
+  "rainPreset": 508,
+  "rainAmount": 1,
+  "simulationSecondsPerModel": 18,
+  "walkingMetresPerSecond": 1.62,
+  "turnAtSeconds": 9,
+  "extraReturnLoadPeak": 0.55,
+  "scope": "Every consecutive near-field pose, all occupied sections, distinct ribbon pairs including knots. Excludes self contacts, tangencies, far impostors and unsampled time between poses. Execution times are local CPU test times, not device FPS.",
+  "results": [
+    {
+      "model": "mobile",
+      "posesPerSecond": 24,
+      "frames": 432,
+      "route": [
+        -2,
+        -1,
+        0,
+        -1,
+        -2
+      ],
+      "peakRainWind": 1.517098,
+      "peakStressWind": 2.008667,
+      "triangles": 98191813,
+      "overlaps": 996822,
+      "pairs": 0,
+      "onCloth": 32421,
+      "onWire": 3974,
+      "held": 170354,
+      "releases": 35234,
+      "controls": [
+        {
+          "frame": 0,
+          "unconstrainedPairs": 1122
+        },
+        {
+          "frame": 108,
+          "unconstrainedPairs": 1104
+        },
+        {
+          "frame": 324,
+          "unconstrainedPairs": 1071
+        }
+      ],
+      "executionSeconds": 192.913
+    },
+    {
+      "model": "desktop",
+      "posesPerSecond": 36,
+      "frames": 648,
+      "route": [
+        -2,
+        -1,
+        0,
+        -1,
+        -2
+      ],
+      "peakRainWind": 1.517137,
+      "peakStressWind": 2.008851,
+      "triangles": 295744416,
+      "overlaps": 1507179,
+      "pairs": 0,
+      "onCloth": 34106,
+      "onWire": 4089,
+      "held": 268204,
+      "releases": 37137,
+      "controls": [
+        {
+          "frame": 0,
+          "unconstrainedPairs": 1128
+        },
+        {
+          "frame": 162,
+          "unconstrainedPairs": 1102
+        },
+        {
+          "frame": 486,
+          "unconstrainedPairs": 1066
+        }
+      ],
+      "executionSeconds": 150.511
+    }
+  ]
+}

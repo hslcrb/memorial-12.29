@@ -57,7 +57,19 @@
   white-space: pre-wrap;
   padding-right: 28px;
 }
+#memorial-marker .marker-emblem {
+  flex: none;
+  width: 0.96em;
+  aspect-ratio: 780 / 848;
+  background-color: #83cdf2;
+  -webkit-mask: url("/ribbon-base.svg") center / contain no-repeat;
+  mask: url("/ribbon-base.svg") center / contain no-repeat;
+}
 #memorial-marker h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25em;
   font-size: clamp(25px, 6.8vw, 38px);
   line-height: 1.38;
   letter-spacing: -0.045em;
@@ -74,7 +86,7 @@
   outline: 1px solid var(--brass);
   outline-offset: 3px;
 }
-#memorial-marker img {
+#memorial-marker .marker-photo img {
   position: absolute;
   top: -70.238095%;
   right: 0;
@@ -91,7 +103,10 @@
   font-size: inherit;
   margin: 1em 0;
 }
-#memorial-marker strong {
+#memorial-marker p strong {
+  font-weight: 700;
+}
+#memorial-marker > strong {
   display: block;
   font-size: 1.025em;
   font-weight: 700;
