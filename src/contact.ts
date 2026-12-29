@@ -57,9 +57,17 @@ export function profiles(patterns: Pattern[]) {
   return patterns.map(({ geometry, steps }) => {
     const { position, seam } = geometry.attributes;
     const sections: number[][] = Array.from({ length: ROWS }, () => []);
+    // UV vertices omitted from the mobile index cannot pierce any face.
+    // Preserve every rendered vertex, including both edges of every row.
+    const used = new Set(geometry.index.array);
     for (let i = 0; i < seam.count; i++) {
       const row = seam.getX(i);
-      sections[row].push(position.getX(i), position.getY(i), position.getZ(i));
+      if (row && used.has(i))
+        sections[row].push(
+          position.getX(i),
+          position.getY(i),
+          position.getZ(i),
+        );
     }
     const knot: number[] = [],
       ids = geometry.index.array;
@@ -88,16 +96,18 @@ function latch() {
 type HeldTie = Tie<Profile> & {
   latches: ReturnType<typeof latch>[];
   fresh: boolean;
+  spans: Float32Array;
 };
 
 export function createContacts(patterns: Profile[]) {
   const wire = meshDepth(),
     surface = new Float32Array(cells);
-  const owner = new Int32Array(cells),
-    secondId = new Int32Array(cells),
+  // -1 = wire, 0..575 = one of the three near spans.
+  const owner = new Int16Array(cells),
+    secondId = new Int16Array(cells),
     second = new Float32Array(cells);
   const knotFloor = new Float32Array(cells),
-    knotId = new Int32Array(cells);
+    knotId = new Int16Array(cells);
   // Rasterise the fixed folds once per change of visible anchors. A higher
   // anchor's loop can hang into the free ends underneath it.
   function knots() {
@@ -145,14 +155,14 @@ export function createContacts(patterns: Profile[]) {
       }
     }
   }
-  const state = new Float32Array(step * CAPACITY * 3);
-  const previous = new Float32Array(step * CAPACITY * 3);
+  let state = new Float32Array(step * CAPACITY * 3);
+  let previous = new Float32Array(step * CAPACITY * 3);
   const owners = new Array<HeldTie | undefined>(CAPACITY * 3);
   const boxes = new Int32Array(ROWS * 4),
     required = new Float32Array(ROWS);
   const minZ = new Float32Array(ROWS),
     maxZ = new Float32Array(ROWS);
-  const radius = new Float32Array(ROWS);
+
   let ties: HeldTie[] = [],
     origin = 0,
     then = -1,
@@ -172,7 +182,15 @@ export function createContacts(patterns: Profile[]) {
       const tie = makeTie(a, patterns),
         old = owners[tie.row];
       if (old?.a.segment === a.segment) return old;
-      const held = { ...tie, latches: [latch(), latch()], fresh: true };
+      // Link lengths and cut factors stay fixed until the tie leaves the
+      // active window. Avoid taking 25,344 square roots every full step.
+      const spans = Float32Array.from(
+        tie.pattern.steps,
+        (v, row) =>
+          sqrt(v.x * v.x + v.y * v.y + v.z * v.z) *
+          (row < 26 ? tie.long : tie.short),
+      );
+      const held = { ...tie, latches: [latch(), latch()], fresh: true, spans };
       owners[tie.row] = held;
       return held;
     });
@@ -208,8 +226,12 @@ export function createContacts(patterns: Profile[]) {
       const x = tie.root.x + (6 * tie.a.segment - origin),
         y = tie.root.y;
       const z = tie.root.z;
+      const radius = tie.spans;
+      const mass = wind * wind * tie.exposure;
+      const windward =
+        (1.1 - 0.83 * Math.sin(time * 2.3 - (x + origin) * 0.53 + tie.phase)) /
+        30;
       // Solve the tucked end first and drape the long end over it.
-
       for (let side = 1; side >= 0; side--) {
         const start = first[side],
           end = last[side],
@@ -217,11 +239,6 @@ export function createContacts(patterns: Profile[]) {
         const lengthFactor = side ? tie.short : tie.long;
         const response =
           1 - Math.exp((-dt * (12 + 4 * tie.exposure)) / lengthFactor);
-        const mass = wind * wind * tie.exposure;
-        const windward =
-          (1.1 -
-            0.83 * Math.sin(time * 2.3 - (x + origin) * 0.53 + tie.phase)) /
-          30;
         // Damped Verlet prediction. Intrinsic folds are the rest shape.
         for (let k = start; k <= end; k++) {
           const i = ix + k * 8;
@@ -243,8 +260,6 @@ export function createContacts(patterns: Profile[]) {
           // phase to world space even when the camera changes spans.
           out[i + 2] -= freedom * windward;
           if (k === start) out[i + 2] = max(0.013, out[i + 2]);
-          const v = tie.pattern.steps[k];
-          radius[k] = sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * lengthFactor;
         }
         // A contact may stick tangentially until tension or lift exceeds
         // static friction. Store the constraint on the actual material row.
@@ -317,6 +332,17 @@ export function createContacts(patterns: Profile[]) {
         if (hold.k) hold.lost++;
         for (let k = start; k <= end; k++) {
           const i = ix + 8 * k;
+          const fall = (k - start) * 0.01;
+          // A lifted end is still below the fixed joint in the projected
+          // contact solve, keeping a free tip out of the next knot above it.
+          const reach = 0.012 + fall * (0.76 + fall * 10);
+          out[i] = limit(out[i], -reach, reach);
+          out[i + 1] = min(
+            out[i + 1],
+            -0.014 - min(0.14, fall) - 0.6 * min(0.35, abs(out[i])),
+          );
+          const depthScale = 0.11 + 0.2 * min(1, fall * 10);
+          out[i + 3] = depthScale;
           const a = out[i + 4],
             b = out[i + 5],
             c = out[i + 6],
@@ -331,17 +357,6 @@ export function createContacts(patterns: Profile[]) {
             zy = 2 * (b * c + a * d),
             zz = 1 - 2 * (a * a + b * b);
           const section = tie.pattern.sections[k];
-          const fall = (k - start) * 0.01;
-          // A lifted end is still below the fixed joint in the projected
-          // contact solve, keeping a free tip out of the next knot above it.
-          const reach = 0.012 + fall * (0.76 + fall * 10);
-          out[i] = limit(out[i], -reach, reach);
-          out[i + 1] = min(
-            out[i + 1],
-            -0.014 - min(0.14, fall) - 0.6 * min(0.35, abs(out[i])),
-          );
-          const depthScale = 0.11 + 0.2 * min(1, fall * 10);
-          out[i + 3] = depthScale;
           let x0 = 0,
             x1 = 0,
             y0 = 0,
@@ -482,10 +497,17 @@ export function createContacts(patterns: Profile[]) {
           }
         }
       }
-      previous.set((tie.fresh ? out : state).subarray(ix, ix + step), ix);
-      state.set(out.subarray(ix, ix + step), ix);
+      // A newly arrived knot starts at rest regardless of the previous
+      // occupant of its recycled slot. Other ties keep the last pose.
+      if (tie.fresh) state.set(out.subarray(ix, ix + step), ix);
       tie.fresh = false;
     }
+    // The caller transfers out to the renderer. Keep a private copy of
+    // just this pose and rotate both history buffers without per-tie views.
+    const reusable = previous;
+    previous = state;
+    state = reusable;
+    state.set(out);
     then = time;
     lastWind = wind;
     return stats;
