@@ -1,4 +1,12 @@
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import { meshApi } from "../mesh/edge.js";
+import { skies } from "../src/season.ts";
+
+export class MeshDirectory extends WorkerEntrypoint {
+  highlight() {
+    return {id:"shore", detail:"해안의 풍경 " + skies.length + "가지 · 혼자 걷는 추모의 길"};
+  }
+}
 import migration from "../migrations/0001_ribbons.sql";
 import extra from "../migrations/0002_extra.sql";
 import pen from "../migrations/0003_handwriting.sql";
@@ -87,6 +95,7 @@ export class MemorialRibbons extends DurableObject<Bindings> {
 export default {
   async fetch(request: Request, env: Bindings) {
     const path = new URL(request.url).pathname;
+    if (path.startsWith("/api/mesh/")) return meshApi(request, env, "shore");
     if (!isApi(path)) return env.ASSETS.fetch(request);
     try {
       const denied = await admission(request, env);

@@ -147,6 +147,11 @@ export default function ShoreView() {
           <button id="report-status" className="subtle">
             비공개 신고 확인·이의 신청
           </button>
+          <details>
+            <summary>다른 공간과 내 편지</summary>
+            <p>통합 편지함은 선택해서 이용합니다. 이곳에 남긴 추모 글은 계정이나 편지함에 연결되지 않습니다.</p>
+            <button type="button" data-mesh-open="" aria-haspopup="dialog">통합 편지함 열기</button>
+          </details>
           <footer className="info-links">
             <a href="/development/sources/">이름과 리본의 기록</a>
             <a

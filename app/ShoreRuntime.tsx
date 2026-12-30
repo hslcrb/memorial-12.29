@@ -1,9 +1,11 @@
 "use client";
 
+import { mountPanel } from "../mesh/panel.js";
 import { useEffect } from "react";
 
 export default function ShoreRuntime() {
   useEffect(() => {
+    mountPanel("shore");
     const lifetime = new AbortController();
     const { signal } = lifetime;
     // The async import also outlives the discarded mount in React Strict Mode.
