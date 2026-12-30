@@ -518,6 +518,7 @@ export async function start(signal: AbortSignal, observer?: TrialObserver) {
       e.altKey ||
       e.ctrlKey ||
       e.metaKey ||
+      (e.target instanceof Element && e.target.closest("[data-mesh-account]")) ||
       e.target === $("help")
     )
       return;

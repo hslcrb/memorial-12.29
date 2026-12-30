@@ -92,6 +92,12 @@ export default function ShoreView() {
         <button id="help" className="sr">
           이용 안내
         </button>
+        <button
+          type="button"
+          data-mesh-account=""
+          aria-label="Google 계정으로 로그인"
+          title="Google 계정으로 로그인"
+        />
         <output id="status" aria-live="polite"></output>
         <div id="pointer" hidden></div>
         <div id="loading" aria-label="풍경을 불러오는 중">
@@ -149,7 +155,7 @@ export default function ShoreView() {
           </button>
           <details>
             <summary>다른 공간과 내 편지</summary>
-            <p>통합 편지함은 선택해서 이용합니다. 이곳에 남긴 추모 글은 계정이나 편지함에 연결되지 않습니다.</p>
+            <p>Google 로그인은 통합 편지함과 롤링페이퍼에만 필요합니다. 추모 글과 리본은 계정에 연결되지 않습니다.</p>
             <button type="button" data-mesh-open="" aria-haspopup="dialog">통합 편지함 열기</button>
           </details>
           <footer className="info-links">
