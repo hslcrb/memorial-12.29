@@ -24,9 +24,7 @@
   "bindings": [
     { "type": "assets", "name": "ASSETS" },
     {"type": "service", "name": "PEER_ADIEU", "service": "adieu2026", "entrypoint": "MeshDirectory"},
-    {"type": "service", "name": "PEER_SCHOOL", "service": "thehanbom-suwon", "entrypoint": "MeshDirectory"},
-    {"type": "service", "name": "PEER_CLOSET", "service": "hanbom-gyobok", "entrypoint": "MeshDirectory"},
-    {"type": "service", "name": "PEER_COUNTDOWN", "service": "years-counting", "entrypoint": "MeshDirectory"},
+    {"type": "service", "name": "DIRECTORY", "service": "memorial-1229-directory", "entrypoint": "PublicDirectory"},
     {"type": "service", "name": "MAIL", "service": "adieu2026", "entrypoint": "ShoreMail"},
     { "type": "durable_object_namespace", "name": "RIBBONS", "class_name": "MemorialRibbons" },
     { "type": "ratelimit", "name": "WRITE_LIMITER", "namespace_id": "1229", "simple": { "limit": 5, "period": 60 } },
