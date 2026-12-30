@@ -6,6 +6,30 @@ import test from "node:test";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { bundleWorker } from "../scripts/worker.ts";
 
+test("로그인 확인 문서는 저장과 프록시 스크립트 삽입을 금지한다", async (t) => {
+  const runtime = new Miniflare(
+    convertV4MiniflareOptions({
+      script: await bundleWorker(),
+      modules: true,
+      cf: false,
+      compatibilityDate: "2026-01-15",
+    }),
+  );
+  t.after(() => runtime.dispose());
+  const url = "https://memorial1229.kr/api/mesh/check";
+  for (const suffix of ["", "?mesh=guest", "?mesh=ready"]) {
+    const res = await runtime.dispatchFetch(url + suffix);
+    assert.equal(res.status, 200);
+    const directives = res.headers.get("cache-control")?.split(/,\s*/);
+    for (const key of ["private", "no-store", "no-transform"])
+      assert.ok(directives?.includes(key));
+    const nonce = res.headers.get("content-security-policy")?.match(/script-src 'nonce-([\w-]{43})'/)?.[1];
+    assert.ok(nonce);
+    const html = await res.text();
+    assert.deepEqual(html.match(/<script\b[^>]*>/g), ['<script nonce="' + nonce + '">']);
+  }
+});
+
 test("운영 번들에서 한 자리의 글을 지키고 Durable Object 재시작 뒤에도 읽는다", async (t) => {
   const script = await bundleWorker();
   const dir = mkdtempDisposableSync(join(tmpdir(), "memorial-"));

@@ -95,7 +95,14 @@ export class MemorialRibbons extends DurableObject<Bindings> {
 export default {
   async fetch(request: Request, env: Bindings) {
     const path = new URL(request.url).pathname;
-    if (path.startsWith("/api/mesh/")) return meshApi(request, env, "shore");
+    if (path.startsWith("/api/mesh/")) {
+      const response = await meshApi(request, env, "shore");
+      // Keep this zone's automatic analytics beacon out of the SSO check.
+      if (path === "/api/mesh/check") {
+        response.headers.append("Cache-Control", "no-transform");
+      }
+      return response;
+    }
     if (!isApi(path)) return env.ASSETS.fetch(request);
     try {
       const denied = await admission(request, env);
